@@ -1,0 +1,140 @@
+{% extends 'base.html' %}
+{% block title %}Smart Parking — Cổng Đối Tác Chủ Bãi{% endblock %}
+{% block content %}
+<div class="space-y-5">
+  <div class="flex flex-wrap justify-between items-center gap-3">
+    <div>
+      <h1 class="text-xl font-bold">Cổng đối tác dành cho chủ bãi</h1>
+      <p class="text-xs text-slate-500">Quản lý chuỗi bãi, biểu giá, lịch nghỉ/đóng đột xuất và đối soát doanh thu</p>
+    </div>
+    <button onclick="document.getElementById('new-lot-box').classList.toggle('hidden')" class="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold">+ Đăng ký bãi mới</button>
+  </div>
+
+  <!-- Form đăng ký bãi mới -->
+  <div id="new-lot-box" class="hidden bg-white p-4 rounded-2xl border border-slate-200 grid md:grid-cols-4 gap-3 text-sm">
+    <input id="nl-name" type="text" placeholder="Tên bãi xe" class="px-3 py-2 border rounded-xl" />
+    <select id="nl-prov" class="px-3 py-2 border rounded-xl">
+      <option value="HCM">TP. Hồ Chí Minh</option>
+      <option value="HN">Hà Nội</option>
+      <option value="DN">Đà Nẵng</option>
+    </select>
+    <input id="nl-addr" type="text" placeholder="Địa chỉ đầy đủ" class="px-3 py-2 border rounded-xl md:col-span-2" />
+    <input id="nl-cap-car" type="number" value="30" placeholder="Số chỗ ô tô" class="px-3 py-2 border rounded-xl" />
+    <input id="nl-price1" type="number" value="25000" placeholder="Giá giờ đầu (VNĐ)" class="px-3 py-2 border rounded-xl" />
+    <button onclick="submitNewLot()" class="md:col-span-2 py-2 bg-emerald-600 text-white rounded-xl font-semibold">Gửi hồ sơ chờ Admin duyệt</button>
+  </div>
+
+  <!-- Danh sách bãi của chủ bãi -->
+  <div id="partner-lots-list" class="grid md:grid-cols-2 gap-4"></div>
+
+  <!-- Công cụ nhập thử biểu giá & Đối soát -->
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-3">
+      <h2 class="font-bold text-sm">Công cụ thử tính giá trước khi áp dụng</h2>
+      <div class="grid grid-cols-3 gap-2 text-xs">
+        <input id="sim-h1" type="number" value="25000" class="px-2.5 py-2 border rounded-xl" placeholder="Giờ đầu" />
+        <input id="sim-hn" type="number" value="15000" class="px-2.5 py-2 border rounded-xl" placeholder="Giờ tiếp" />
+        <input id="sim-hrs" type="number" value="3" class="px-2.5 py-2 border rounded-xl" placeholder="Số giờ" />
+      </div>
+      <button onclick="simPricing()" class="px-3 py-1.5 bg-slate-800 text-white rounded-xl text-xs font-medium">Tính thử</button>
+      <div id="sim-output" class="text-sm font-bold text-blue-700"></div>
+    </div>
+
+    <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-2">
+      <h2 class="font-bold text-sm">Đối soát doanh thu theo bãi</h2>
+      <div id="partner-recon" class="space-y-2 text-xs">Đang tải...</div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+async function loadPartner() {
+  try {
+    const [lots, recon] = await Promise.all([
+      apiFetch('/api/partner/lots/'),
+      apiFetch('/api/payments/reconciliation/'),
+    ]);
+    document.getElementById('partner-lots-list').innerHTML = lots.map(l => `
+      <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-2">
+        <div class="flex justify-between items-start">
+          <div>
+            <h3 class="font-bold text-base">${l.name}</h3>
+            <p class="text-xs text-slate-500">${l.address} • ${l.province}</p>
+          </div>
+          <span class="px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700">${l.status_display}</span>
+        </div>
+        ${l.review_notes ? `<div class="text-xs text-amber-700 bg-amber-50 p-2 rounded-lg">Phản hồi Admin: ${l.review_notes}</div>` : ''}
+        <div class="grid grid-cols-3 gap-2 text-center bg-slate-50 p-2 rounded-xl text-xs">
+          <div><div class="text-slate-500">Đang gửi</div><strong>${l.active_sessions}</strong></div>
+          <div><div class="text-slate-500">Sắp đến</div><strong>${l.upcoming_bookings}</strong></div>
+          <div><div class="text-slate-500">Doanh thu</div><strong>${formatVND(l.total_revenue)}</strong></div>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-1 text-xs">
+          <button onclick="toggleAccepting(${l.id})" class="px-3 py-1.5 border rounded-xl">${l.is_accepting_bookings ? '⏸ Dừng nhận đơn mới' : '▶ Mở lại nhận đơn'}</button>
+          <button onclick="emergencyClose(${l.id})" class="px-3 py-1.5 border border-red-200 text-red-600 rounded-xl">🚨 Đóng bãi đột xuất</button>
+        </div>
+      </div>`).join('');
+
+    document.getElementById('partner-recon').innerHTML = recon.map(r => `
+      <div class="p-2.5 border rounded-xl flex justify-between items-center">
+        <div>
+          <strong>${r.lot_name}</strong>
+          <div class="text-slate-500">Tổng thu: ${formatVND(r.gross_revenue)} (TM: ${formatVND(r.cash_collected)}, Online: ${formatVND(r.online_collected)})</div>
+        </div>
+        <div class="text-right">
+          <div class="text-emerald-700 font-bold">Thực nhận: ${formatVND(r.net_payout)}</div>
+          <div class="text-[11px] text-slate-500">Phí sàn: ${formatVND(r.platform_fee)}</div>
+        </div>
+      </div>`).join('');
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+async function submitNewLot() {
+  await apiFetch('/api/partner/lots/', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: document.getElementById('nl-name').value,
+      province_code: document.getElementById('nl-prov').value,
+      address: document.getElementById('nl-addr').value,
+      total_capacity_car: document.getElementById('nl-cap-car').value,
+      first_hour_fee: document.getElementById('nl-price1').value,
+    }),
+  });
+  showToast('Đã gửi hồ sơ bãi mới chờ Admin duyệt!');
+  document.getElementById('new-lot-box').classList.add('hidden');
+  loadPartner();
+}
+
+async function toggleAccepting(id) {
+  await apiFetch(`/api/partner/lots/${id}/toggle-accepting/`, { method: 'POST' });
+  showToast('Đã cập nhật trạng thái nhận đơn.');
+  loadPartner();
+}
+
+async function emergencyClose(id) {
+  const reason = await uiPrompt('Đóng bãi đột xuất', 'Nhập lý do đóng bãi (VD: Mất điện, sửa chữa khẩn cấp)');
+  if (!reason) return;
+  const res = await apiFetch(`/api/partner/lots/${id}/emergency-close/`, { method: 'POST', body: JSON.stringify({ reason }) });
+  showToast(`Đã đóng bãi đột xuất. Số đơn bị ảnh hưởng đã thông báo: ${res.affected_count}`);
+  loadPartner();
+}
+
+async function simPricing() {
+  const res = await apiFetch('/api/lots/pricing/simulate/', {
+    method: 'POST',
+    body: JSON.stringify({
+      first_hour_fee: document.getElementById('sim-h1').value,
+      next_hour_fee: document.getElementById('sim-hn').value,
+      hours: document.getElementById('sim-hrs').value,
+    }),
+  });
+  document.getElementById('sim-output').textContent = `Ước tính ${res.hours} giờ: ${formatVND(res.total_fee)}`;
+}
+
+loadPartner();
+</script>
+{% endblock %}

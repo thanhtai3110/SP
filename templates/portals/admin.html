@@ -1,0 +1,239 @@
+{% extends 'base.html' %}
+{% block title %}Smart Parking — Trung Tâm Admin Hệ Thống{% endblock %}
+{% block content %}
+<div class="space-y-5">
+  <h1 class="text-2xl font-extrabold text-slate-900">Trung tâm quản trị toàn hệ thống Smart Parking</h1>
+
+  <!-- KPIs -->
+  <div id="admin-kpis" class="grid grid-cols-2 md:grid-cols-5 gap-3 text-center"></div>
+
+  <!-- Toàn quyền quản lý tài khoản (chỉ ADMIN_SYS) -->
+  {% if request.user.role == 'ADMIN_SYS' or request.user.is_superuser %}
+  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-4">
+    <div class="flex flex-wrap justify-between items-center gap-2">
+      <div>
+        <h2 class="font-extrabold text-base text-slate-900">Quản lý toàn bộ tài khoản & phân quyền</h2>
+        <p class="text-xs text-slate-500">Admin toàn hệ thống có toàn quyền tạo, đổi vai trò, khóa/mở khóa, đặt lại mật khẩu và xóa tài khoản</p>
+      </div>
+      <button onclick="document.getElementById('new-user-box').classList.toggle('hidden')" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold shadow-sm">+ Tạo tài khoản</button>
+    </div>
+
+    <div id="new-user-box" class="hidden grid sm:grid-cols-5 gap-2.5 bg-slate-50 p-3.5 rounded-2xl border border-slate-200 text-xs">
+      <input id="nu-username" type="text" placeholder="Tên đăng nhập *" class="px-3 py-2 bg-white border rounded-xl" />
+      <input id="nu-fullname" type="text" placeholder="Họ và tên" class="px-3 py-2 bg-white border rounded-xl" />
+      <input id="nu-password" type="text" value="parkly123" placeholder="Mật khẩu" class="px-3 py-2 bg-white border rounded-xl" />
+      <select id="nu-role" class="px-3 py-2 bg-white border rounded-xl">
+        <option value="DRIVER">Tài xế</option>
+        <option value="STAFF">Nhân viên bãi</option>
+        <option value="PARTNER">Chủ bãi</option>
+        <option value="ENTERPRISE_ADMIN">Quản trị DN</option>
+        <option value="ADMIN_REGIONAL">Admin khu vực</option>
+        <option value="ADMIN_FINANCE">Admin tài chính</option>
+        <option value="ADMIN_CS">CSKH</option>
+        <option value="ADMIN_SYS">Admin toàn hệ thống</option>
+      </select>
+      <button onclick="createAdminUser()" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold">Lưu tài khoản</button>
+    </div>
+
+    <div id="admin-users-table" class="overflow-x-auto text-xs">Đang tải...</div>
+  </div>
+  {% endif %}
+
+  <!-- Duyệt đối tác & bãi -->
+  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-3">
+    <h2 class="font-bold text-sm">Quản lý & Xét duyệt bãi đỗ xe</h2>
+    <div id="admin-lots-table" class="overflow-x-auto text-xs">Đang tải...</div>
+  </div>
+
+  <!-- Điều tra giao dịch -->
+  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-3">
+    <h2 class="font-bold text-sm">Điều tra giao dịch (Dòng thời gian đầy đủ)</h2>
+    <div class="flex gap-2">
+      <input id="inv-query" type="text" placeholder="Nhập mã vé (PK...), mã thanh toán (PAY...) hoặc biển số..." class="flex-1 px-3 py-2 border rounded-xl text-sm" />
+      <button onclick="investigateTxn()" class="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold">Tra cứu</button>
+    </div>
+    <div id="inv-results" class="space-y-3 text-xs"></div>
+  </div>
+
+  <!-- Nhật ký kiểm toán -->
+  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-2">
+    <h2 class="font-bold text-sm">Nhật ký kiểm toán hệ thống (Audit Log)</h2>
+    <div id="admin-audit-logs" class="space-y-1.5 text-xs max-h-60 overflow-y-auto">Đang tải...</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const ROLE_OPTIONS = [
+  ['DRIVER', 'Tài xế'],
+  ['STAFF', 'Nhân viên bãi'],
+  ['PARTNER', 'Chủ bãi'],
+  ['ENTERPRISE_ADMIN', 'Quản trị DN'],
+  ['ADMIN_REGIONAL', 'Admin khu vực'],
+  ['ADMIN_FINANCE', 'Admin tài chính'],
+  ['ADMIN_CS', 'CSKH'],
+  ['ADMIN_SYS', 'Admin toàn hệ thống'],
+];
+
+async function loadAdmin() {
+  try {
+    const [ov, logs] = await Promise.all([
+      apiFetch('/api/admin/overview/'),
+      apiFetch('/api/admin/audit-logs/'),
+    ]);
+    const k = ov.kpis;
+    document.getElementById('admin-kpis').innerHTML = `
+      <div class="bg-white p-4 rounded-2xl border shadow-sm"><div class="text-xs text-slate-500">Đang hoạt động</div><div class="text-2xl font-extrabold text-emerald-600">${k.active_lots}</div></div>
+      <div class="bg-white p-4 rounded-2xl border shadow-sm"><div class="text-xs text-slate-500">Tạm đóng / Đình chỉ</div><div class="text-2xl font-extrabold text-amber-600">${k.closed_lots}</div></div>
+      <div class="bg-white p-4 rounded-2xl border shadow-sm"><div class="text-xs text-slate-500">Chờ duyệt</div><div class="text-2xl font-extrabold text-blue-600">${k.pending_lots}</div></div>
+      <div class="bg-white p-4 rounded-2xl border shadow-sm"><div class="text-xs text-slate-500">Đơn bị ảnh hưởng</div><div class="text-2xl font-extrabold text-purple-600">${k.affected_bookings}</div></div>
+      <div class="bg-white p-4 rounded-2xl border shadow-sm"><div class="text-xs text-slate-500">Sự cố mở</div><div class="text-2xl font-extrabold text-rose-600">${k.open_incidents}</div></div>`;
+
+    document.getElementById('admin-lots-table').innerHTML = `
+      <table class="w-full text-left border-collapse">
+        <thead><tr class="border-b"><th class="py-2">Bãi xe</th><th>Tỉnh/TP</th><th>Chủ bãi</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+        <tbody>${ov.lots.map(l => `
+          <tr class="border-b">
+            <td class="py-2 font-semibold">${l.name}</td>
+            <td>${l.province_name}</td>
+            <td>${l.owner_name}</td>
+            <td>${l.status_display}</td>
+            <td class="flex gap-1 py-1.5">
+              <button onclick="reviewLot(${l.id}, 'APPROVED')" class="px-2.5 py-1 bg-emerald-600 text-white rounded-lg font-semibold">Duyệt</button>
+              <button onclick="reviewLot(${l.id}, 'NEEDS_INFO')" class="px-2.5 py-1 bg-amber-500 text-white rounded-lg font-semibold">Bổ sung</button>
+              <button onclick="reviewLot(${l.id}, 'SUSPENDED')" class="px-2.5 py-1 bg-rose-600 text-white rounded-lg font-semibold">Đình chỉ</button>
+            </td>
+          </tr>`).join('')}</tbody>
+      </table>`;
+
+    document.getElementById('admin-audit-logs').innerHTML = logs.map(l =>
+      `<div class="p-2 bg-slate-50 rounded-lg flex justify-between">
+        <span><strong>${l.actor}</strong> • ${l.action} (${l.target_model}#${l.target_id}) — ${l.reason}</span>
+        <span class="text-slate-400">${formatDateTimeVN(l.created_at)}</span>
+      </div>`
+    ).join('');
+
+    if (document.getElementById('admin-users-table')) {
+      await loadAdminUsers();
+    }
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+async function loadAdminUsers() {
+  try {
+    const users = await apiFetch('/api/admin/users/');
+    document.getElementById('admin-users-table').innerHTML = `
+      <table class="w-full text-left border-collapse">
+        <thead><tr class="border-b"><th class="py-2">Tài khoản</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+        <tbody>${users.map(u => `
+          <tr class="border-b">
+            <td class="py-2 font-bold">${u.username}</td>
+            <td>${u.full_name || '-'}</td>
+            <td>
+              <select onchange="updateUserRole(${u.id}, this.value)" class="px-2 py-1 border rounded-lg bg-white">
+                ${ROLE_OPTIONS.map(([val, lbl]) => `<option value="${val}" ${u.role === val ? 'selected' : ''}>${lbl}</option>`).join('')}
+              </select>
+            </td>
+            <td><span class="px-2 py-0.5 rounded-full font-semibold ${u.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">${u.is_active ? 'Hoạt động' : 'Đã khóa'}</span></td>
+            <td class="flex gap-1.5 py-1.5">
+              <button onclick="toggleUserActive(${u.id}, ${!u.is_active})" class="px-2.5 py-1 border rounded-lg hover:bg-slate-50">${u.is_active ? 'Khóa' : 'Mở khóa'}</button>
+              <button onclick="resetUserPass(${u.id})" class="px-2.5 py-1 border rounded-lg hover:bg-slate-50">Đổi MK</button>
+              <button onclick="deleteAdminUser(${u.id}, '${u.username}')" class="px-2.5 py-1 border border-rose-200 text-rose-600 rounded-lg hover:bg-rose-50">Xóa</button>
+            </td>
+          </tr>`).join('')}</tbody>
+      </table>`;
+  } catch (err) {
+    document.getElementById('admin-users-table').innerHTML = `<p class="text-rose-600">${err.message}</p>`;
+  }
+}
+
+async function createAdminUser() {
+  try {
+    await apiFetch('/api/admin/users/', {
+      method: 'POST',
+      body: JSON.stringify({
+        username: document.getElementById('nu-username').value,
+        full_name: document.getElementById('nu-fullname').value,
+        password: document.getElementById('nu-password').value,
+        role: document.getElementById('nu-role').value,
+      }),
+    });
+    showToast('Tạo tài khoản mới thành công!');
+    document.getElementById('new-user-box').classList.add('hidden');
+    loadAdmin();
+  } catch (err) { showToast(err.message, true); }
+}
+
+async function updateUserRole(id, role) {
+  try {
+    const res = await apiFetch(`/api/admin/users/${id}/`, { method: 'PATCH', body: JSON.stringify({ role }) });
+    showToast(res.detail || 'Đã cập nhật vai trò thành công!');
+    loadAdmin();
+  } catch (err) { showToast(err.message, true); loadAdminUsers(); }
+}
+
+async function toggleUserActive(id, is_active) {
+  try {
+    const res = await apiFetch(`/api/admin/users/${id}/`, { method: 'PATCH', body: JSON.stringify({ is_active }) });
+    showToast(res.detail || 'Đã cập nhật trạng thái tài khoản!');
+    loadAdmin();
+  } catch (err) { showToast(err.message, true); }
+}
+
+async function resetUserPass(id) {
+  const pw = await uiPrompt('Đặt lại mật khẩu tài khoản', 'Nhập mật khẩu mới (tối thiểu 6 ký tự)');
+  if (!pw) return;
+  try {
+    const res = await apiFetch(`/api/admin/users/${id}/`, { method: 'PATCH', body: JSON.stringify({ new_password: pw }) });
+    showToast(res.detail || 'Đã đặt lại mật khẩu thành công!');
+  } catch (err) { showToast(err.message, true); }
+}
+
+async function deleteAdminUser(id, username) {
+  const ok = await uiConfirm('Xác nhận xóa tài khoản', `Bạn chắc chắn muốn xóa tài khoản "${username}"?`);
+  if (!ok) return;
+  try {
+    const res = await apiFetch(`/api/admin/users/${id}/`, { method: 'DELETE' });
+    showToast(res.detail || 'Đã xóa tài khoản!');
+    loadAdmin();
+  } catch (err) { showToast(err.message, true); }
+}
+
+async function reviewLot(id, status) {
+  const input = await uiPrompt('Xét duyệt hồ sơ bãi xe', 'Nhập lý do xét duyệt bãi');
+  if (input === null) return;
+  const reason = input.trim();
+  if (!reason) return showToast('Vui lòng nhập lý do xét duyệt.', true);
+  try {
+    await apiFetch(`/api/admin/lots/${id}/review/`, { method: 'POST', body: JSON.stringify({ status, reason }) });
+    showToast('Đã cập nhật trạng thái bãi thành công!');
+    await loadAdmin();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+async function investigateTxn() {
+  try {
+    const q = document.getElementById('inv-query').value;
+    const data = await apiFetch('/api/admin/investigate/?q=' + encodeURIComponent(q));
+    document.getElementById('inv-results').innerHTML = data.results.length
+      ? data.results.map(r => `
+        <div class="p-3 border rounded-xl space-y-2">
+          <div class="font-bold text-sm">${r.booking_code} • ${r.plate_number} • ${r.lot_name} (${r.status})</div>
+          <div class="text-slate-500">Khách: ${r.customer_name} (${r.customer_phone}) • Phí cuối: ${formatVND(r.final_fee)}</div>
+          <div class="border-l-2 border-blue-400 pl-3 space-y-1">
+            ${r.timeline.map(t => `<div><span class="text-slate-400">${formatDateTimeVN(t.time)}</span> — <strong>${t.event}:</strong> ${t.detail}</div>`).join('')}
+          </div>
+        </div>`).join('')
+      : '<p class="text-slate-500">Không tìm thấy giao dịch phù hợp.</p>';
+    showToast(`Tìm thấy ${data.results.length} giao dịch.`);
+  } catch (err) { showToast(err.message, true); }
+}
+
+loadAdmin();
+</script>
+{% endblock %}

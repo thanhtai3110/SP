@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Parkly — Đỗ xe thông minh{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    html { font-size: 17px; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      font-size: 1rem;
+      line-height: 1.55;
+      background:
+        radial-gradient(circle at 10% 10%, rgba(37, 99, 235, 0.12), transparent 35%),
+        radial-gradient(circle at 90% 15%, rgba(6, 182, 212, 0.12), transparent 35%),
+        radial-gradient(circle at 50% 95%, rgba(16, 185, 129, 0.10), transparent 40%),
+        linear-gradient(180deg, #eef2ff 0%, #f1f5f9 45%, #e2e8f0 100%);
+      background-attachment: fixed;
+    }
+    .text-xs, .text-\[11px\] { font-size: 0.88rem !important; line-height: 1.45 !important; }
+    .text-sm { font-size: 0.96rem !important; line-height: 1.5 !important; }
+    input, select, button, textarea { font-size: 0.96rem; }
+    .glass-nav { backdrop-filter: blur(14px); background: rgba(15, 23, 42, 0.95); }
+    .card-hover { transition: all 0.2s ease; }
+    .card-hover:hover { transform: translateY(-2px); box-shadow: 0 16px 32px -8px rgba(15, 23, 42, 0.14); }
+    .road-stripe { background-image: repeating-linear-gradient(90deg, #f59e0b 0, #f59e0b 18px, transparent 18px, transparent 34px); height: 3px; }
+      body {background:#f5f6f2;color:#182e29}
+    .glass-nav {background:#163b32;backdrop-filter:none}
+    .road-stripe {display:none}
+    .glass-nav a,.glass-nav button {white-space:nowrap}
+    .glass-nav .group>div:first-child {background:#e1f391;color:#15382e;box-shadow:none}
+    .glass-nav nav a[class*="shadow-sm"] {background:#315548}
+    .arrival {display:grid;grid-template-columns:1.35fr .85fr;overflow:hidden;background:#fff;border:1px solid #cdd6ce;border-radius:16px}
+    .arrival>div:first-child {padding:clamp(24px,4vw,62px)}
+    .arrival h1 {font:600 clamp(38px,4.8vw,70px)/1.07 Georgia,serif;letter-spacing:-.045em;color:#183c32;margin:0 0 1.5rem}
+    .arrival-form {display:grid;grid-template-columns:1fr 1fr;gap:14px}
+    .arrival-form label,.filter-label {display:grid;min-width:0;gap:5px;color:#445d52;font-size:.85rem;font-weight:600}
+    .arrival-form input,.arrival-form select,.filter-label input,.filter-label select {width:100%;min-width:0}
+    .arrival-form input,.arrival-form select {padding:.72rem;border:1px solid #becac1;border-radius:6px;background:white;color:#183c32}
+    .destination,.arrival-form button {grid-column:1/-1}
+    .arrival-form button {background:#19503e;color:white;padding:.8rem;border-radius:6px;font-weight:700}
+    .garage-art {position:relative;overflow:hidden;background:#dbe6cb;isolation:isolate}
+    .garage-art:before,.garage-art:after {content:"";position:absolute;width:145%;height:22%;left:-15%;transform:rotate(-32deg);border-block:4px solid white;background:repeating-linear-gradient(90deg,transparent 0 48px,#fff 48px 52px)}
+    .garage-art:before {top:5%}.garage-art:after {bottom:8%}
+    .garage-art b {position:absolute;left:30%;top:30%;font:800 clamp(70px,9vw,140px)/1 system-ui;background:#185440;color:white;border:7px solid white;border-radius:12px;padding:4px 16px;transform:rotate(-8deg);z-index:1}
+    .garage-art span {position:absolute;right:11%;bottom:28%;color:#537050;font:700 64px/1 system-ui}
+    .lot-directory {margin:2rem 0}.lot-directory header {display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+    .lot-directory h2 {font-size:1.45rem;font-weight:700}.lot-directory header a {text-decoration:underline;color:#245941}
+    .directory-list {margin-top:1rem;border-top:2px solid #415e50}
+    .directory-list>a {display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #ced7ce;padding:.9rem .3rem}
+    .directory-list>a:hover {background:#eaf0e6}.directory-list small {display:block;color:#506358}.city {font-size:.85rem}
+    #ai-widget>button {background:#244b40;box-shadow:none}
+    #ai-chat-box {max-height:65dvh}
+    #admin-kpis>div {text-align:left;border-radius:8px;box-shadow:none}
+    main:has(#admin-kpis) table th,main:has(#admin-kpis) table td {padding:.65rem}
+    main:has(#admin-kpis) table tbody tr:nth-child(even){background:#f3f6f4}
+    .driver-heading {background:#254a3c;border-radius:12px;color:#fff;padding:1.3rem;margin-bottom:1rem}
+    :focus-visible {outline:3px solid #297755;outline-offset:3px}
+    @media(max-width:700px){.arrival {grid-template-columns:1fr}.garage-art{display:none}.arrival h1 br{display:none}.arrival h1{font-size:38px}.directory-list>a{align-items:flex-start}.city{max-width:7rem}.arrival h1 br:after{content:" "}}
+    @media(min-width:768px) and (max-width:1200px){.glass-nav nav{max-width:48vw;overflow-x:auto}}
+    .gate-desk>div:first-child {background:#1e3935;color:white;border-radius:8px}
+    .gate-desk>div:first-child p {color:#d9e6dc}
+    #gate-lot-select {color:#18382e;background:white}
+    #gate-code-input {border:2px solid #628a75;border-radius:6px}
+    .gate-desk button[onclick^="gateAction"] {min-height:3.2rem;border-radius:6px}
+    @media(prefers-reduced-motion:reduce){.card-hover,.card-hover:hover{transform:none;transition:none}}
+  </style>
+  <script src="/static/js/parkly.js"></script>
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col antialiased text-base">
+  <!-- Thanh điều hướng chủ đề giao thông - xe hơi -->
+  <header class="glass-nav border-b border-slate-800 sticky top-0 z-40 text-white">
+    <div class="road-stripe w-full opacity-90"></div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-6">
+        <a href="/" class="flex items-center gap-2.5 group">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 via-cyan-500 to-emerald-500 text-white flex items-center justify-center font-extrabold text-base shadow-md shadow-cyan-500/25">P</div>
+          <div>
+            <span class="font-extrabold text-lg tracking-tight text-white">Parkly</span>
+            
+          </div>
+        </a>
+
+        <nav class="hidden md:flex items-center gap-1 text-sm font-medium">
+          <a href="/" class="px-3.5 py-2 rounded-xl transition {% if request.path == '/' %}bg-blue-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-white/10 hover:text-white{% endif %}">Trang chủ</a>
+          <a href="/driver/" class="px-3.5 py-2 rounded-xl transition {% if '/driver/' in request.path %}bg-cyan-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-white/10 hover:text-white{% endif %}">Tìm bãi & Bản đồ</a>
+
+          {% if request.user.is_authenticated %}
+            {% if request.user.role == 'STAFF' or request.user.role == 'PARTNER' or request.user.is_any_admin %}
+              <a href="/gate/" class="px-3.5 py-2 rounded-xl transition {% if '/gate/' in request.path %}bg-emerald-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-white/10 hover:text-white{% endif %}">Cổng nhân viên</a>
+            {% endif %}
+            {% if request.user.role == 'PARTNER' or request.user.is_any_admin %}
+              <a href="/partner/" class="px-3.5 py-2 rounded-xl transition {% if '/partner/' in request.path %}bg-indigo-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-white/10 hover:text-white{% endif %}">Chủ bãi</a>
+            {% endif %}
+            {% if request.user.role == 'ENTERPRISE_ADMIN' or request.user.is_any_admin %}
+              <a href="/enterprise/" class="px-3.5 py-2 rounded-xl transition {% if '/enterprise/' in request.path %}bg-amber-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-white/10 hover:text-white{% endif %}">Doanh nghiệp</a>
+            {% endif %}
+            {% if request.user.is_any_admin %}
+              <a href="/admin-center/" class="px-3.5 py-2 rounded-xl transition {% if '/admin-center/' in request.path %}bg-purple-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-white/10 hover:text-white{% endif %}">Admin</a>
+            {% endif %}
+          {% endif %}
+        </nav>
+      </div>
+
+      <div class="flex items-center gap-2.5 text-sm">
+        {% if request.user.is_authenticated %}
+          <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/10 border border-white/15">
+            <div class="w-6 h-6 rounded-full bg-gradient-to-br from-cyan-400 to-blue-500 text-slate-950 text-xs font-extrabold flex items-center justify-center">
+              {{ request.user.full_name|default:request.user.username|slice:":1"|upper }}
+            </div>
+            <div class="leading-tight">
+              <div class="text-xs font-bold text-white">{{ request.user.full_name|default:request.user.username }}</div>
+              <div class="text-[10px] text-cyan-300">{{ request.user.get_role_display }}</div>
+            </div>
+          </div>
+          <button onclick="logoutUser()" class="px-3.5 py-2 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition">Đăng xuất</button>
+        {% else %}
+          <a href="/login/" class="px-4 py-2 rounded-xl border border-white/20 bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition">Đăng nhập</a>
+          <a href="/login/?tab=register" class="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 text-xs font-extrabold shadow-sm transition">Đăng ký</a>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="md:hidden flex overflow-x-auto gap-1.5 px-4 pb-2.5 text-xs font-medium border-t border-white/10 pt-2">
+      <a href="/" class="whitespace-nowrap px-3 py-1.5 rounded-lg {% if request.path == '/' %}bg-blue-600 text-white{% else %}bg-white/10 text-slate-200{% endif %}">Trang chủ</a>
+      <a href="/driver/" class="whitespace-nowrap px-3 py-1.5 rounded-lg {% if '/driver/' in request.path %}bg-cyan-600 text-white{% else %}bg-white/10 text-slate-200{% endif %}">Bản đồ</a>
+      {% if request.user.is_authenticated %}
+        {% if request.user.role == 'STAFF' or request.user.role == 'PARTNER' or request.user.is_any_admin %}
+          <a href="/gate/" class="whitespace-nowrap px-3 py-1.5 rounded-lg {% if '/gate/' in request.path %}bg-emerald-600 text-white{% else %}bg-white/10 text-slate-200{% endif %}">Cổng NV</a>
+        {% endif %}
+        {% if request.user.role == 'PARTNER' or request.user.is_any_admin %}
+          <a href="/partner/" class="whitespace-nowrap px-3 py-1.5 rounded-lg {% if '/partner/' in request.path %}bg-indigo-600 text-white{% else %}bg-white/10 text-slate-200{% endif %}">Chủ bãi</a>
+        {% endif %}
+        {% if request.user.role == 'ENTERPRISE_ADMIN' or request.user.is_any_admin %}
+          <a href="/enterprise/" class="whitespace-nowrap px-3 py-1.5 rounded-lg {% if '/enterprise/' in request.path %}bg-amber-600 text-white{% else %}bg-white/10 text-slate-200{% endif %}">Doanh nghiệp</a>
+        {% endif %}
+        {% if request.user.is_any_admin %}
+          <a href="/admin-center/" class="whitespace-nowrap px-3 py-1.5 rounded-lg {% if '/admin-center/' in request.path %}bg-purple-600 text-white{% else %}bg-white/10 text-slate-200{% endif %}">Admin</a>
+        {% endif %}
+      {% endif %}
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Modal hộp thoại nhập liệu / xác nhận tích hợp trên giao diện (thay prompt/confirm trình duyệt) -->
+  <div id="parkly-dialog-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200">
+      <h3 id="pd-title" class="font-extrabold text-base text-slate-900">Xác nhận</h3>
+      <p id="pd-message" class="hidden text-sm text-slate-600 leading-relaxed"></p>
+      <input id="pd-input" type="text" class="hidden w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white" />
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="pd-cancel" type="button" class="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700">Hủy</button>
+        <button id="pd-ok" type="button" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm">Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="parkly-toast" class="hidden"></div>
+
+  <!-- Trợ lý AI hỗ trợ khách hàng Parkly (nổi góc dưới phải) -->
+  <div id="ai-widget" class="fixed bottom-5 right-5 z-40">
+    <button onclick="toggleAiChat()" class="flex items-center gap-2 px-4 py-3 rounded-full bg-gradient-to-r from-blue-600 via-cyan-600 to-emerald-600 text-white font-bold shadow-xl hover:scale-105 transition">
+      <span class="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center text-xs font-extrabold">AI</span>
+      <span class="text-sm">Trợ lý Parkly</span>
+    </button>
+
+    <div id="ai-chat-box" class="hidden fixed bottom-20 right-5 w-[350px] sm:w-[390px] max-w-[92vw] bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col" style="height: 480px;">
+      <div class="bg-gradient-to-r from-slate-900 via-blue-950 to-cyan-950 text-white px-4 py-3.5 flex items-center justify-between">
+        <div>
+          <div class="font-extrabold text-sm">Trợ lý AI Parkly</div>
+          <div class="text-[11px] text-cyan-300">Hỗ trợ tìm bãi, tra vé & giải đáp 24/7</div>
+        </div>
+        <button onclick="toggleAiChat()" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-xs">✕</button>
+      </div>
+
+      <div id="ai-messages" class="flex-1 p-3.5 overflow-y-auto space-y-3 bg-slate-50 text-sm">
+        <div class="bg-white border border-slate-200 p-3 rounded-2xl rounded-tl-sm shadow-sm text-slate-800">
+          Xin chào! Mình là <strong>Trợ lý AI Parkly</strong>. Bạn cần tìm bãi đỗ xe, kiểm tra vé hay hỏi chính sách hoàn tiền?
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button onclick="askAiQuick('Tìm bãi có sạc xe điện ở TP.HCM')" class="px-2.5 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded-full text-xs font-semibold hover:bg-blue-100">⚡ Bãi sạc EV HCM</button>
+          <button onclick="askAiQuick('Kiểm tra vé của tôi')" class="px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-xs font-semibold hover:bg-emerald-100">🎫 Vé của tôi</button>
+          <button onclick="askAiQuick('Chính sách hủy và hoàn tiền')" class="px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-full text-xs font-semibold hover:bg-amber-100">💰 Chính sách hủy</button>
+        </div>
+      </div>
+
+      <form onsubmit="sendAiMessage(event)" class="p-3 bg-white border-t border-slate-200 flex gap-2">
+        <input id="ai-input" type="text" placeholder="Nhập câu hỏi của bạn..." class="flex-1 px-3.5 py-2 bg-slate-100 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white" />
+        <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm">Gửi</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+  function toggleAiChat() {
+    document.getElementById('ai-chat-box').classList.toggle('hidden');
+  }
+  function askAiQuick(text) {
+    document.getElementById('ai-input').value = text;
+    sendAiMessage(new Event('submit'));
+  }
+  function renderAiMarkdown(text) {
+    return text
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*(.*?)\*/g, '<em>$1</em>')
+      .replace(/\n/g, '<br>');
+  }
+  async function sendAiMessage(e) {
+    e.preventDefault();
+    const input = document.getElementById('ai-input');
+    const msg = input.value.trim();
+    if (!msg) return;
+    input.value = '';
+    const box = document.getElementById('ai-messages');
+    box.innerHTML += `<div class="ml-auto max-w-[85%] bg-blue-600 text-white p-3 rounded-2xl rounded-tr-sm shadow-sm">${msg.replace(/</g, '&lt;')}</div>`;
+    box.scrollTop = box.scrollHeight;
+    try {
+      const res = await apiFetch('/api/ai-assistant/', { method: 'POST', body: JSON.stringify({ message: msg }) });
+      const actionsHtml = (res.actions || []).map(a => `<a href="${a.url}" class="inline-block mt-2 mr-1.5 px-3 py-1 bg-blue-600 text-white rounded-lg text-xs font-bold">${a.label} →</a>`).join('');
+      box.innerHTML += `<div class="max-w-[90%] bg-white border border-slate-200 p-3 rounded-2xl rounded-tl-sm shadow-sm text-slate-800">${renderAiMarkdown(res.reply)}<div>${actionsHtml}</div></div>`;
+    } catch (err) {
+      box.innerHTML += `<div class="bg-rose-50 text-rose-700 p-2.5 rounded-xl text-xs">${err.message}</div>`;
+    }
+    box.scrollTop = box.scrollHeight;
+  }
+  </script>
+
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

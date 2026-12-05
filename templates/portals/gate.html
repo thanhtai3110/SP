@@ -1,0 +1,161 @@
+{% extends 'base.html' %}
+{% block title %}Smart Parking — Cổng Nhân Viên Trực Cổng{% endblock %}
+{% block content %}
+<div class="max-w-4xl mx-auto space-y-4">
+  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="font-bold text-lg">Cổng vận hành tại cổng & trong bãi</h1>
+      <p class="text-xs text-slate-500">Thao tác nhanh cho nhân viên trực cổng</p>
+    </div>
+    <select id="gate-lot-select" onchange="loadGateData()" class="px-3 py-2 border rounded-xl text-sm font-medium"></select>
+  </div>
+
+  <!-- 2 Tác vụ chính: Xe vào & Xe ra -->
+  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-3">
+    <input id="gate-code-input" type="text" placeholder="Quét QR, nhập mã vé (PK...) hoặc biển số xe..." class="w-full px-4 py-3 border-2 border-blue-200 rounded-xl text-base font-semibold" />
+    <div class="grid grid-cols-2 gap-3">
+      <button onclick="gateAction('entry')" class="py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-base">⬇ XE VÀO</button>
+      <button onclick="gateAction('exit')" class="py-3.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-base">⬆ XE RA</button>
+    </div>
+    <div class="flex flex-wrap gap-2 pt-1 text-xs">
+      <button onclick="gateWalkin()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl font-semibold">+ Khách vãng lai</button>
+      <button onclick="gateException()" class="px-3 py-2 bg-amber-50 text-amber-800 border border-amber-200 rounded-xl font-semibold">⚠ Báo ngoại lệ / Mất vé</button>
+      <button onclick="shiftHandover()" class="px-3 py-2 bg-purple-50 text-purple-800 border border-purple-200 rounded-xl font-semibold">📋 Kết ca & Bàn giao</button>
+    </div>
+    <div id="gate-result-box" class="hidden p-3 rounded-xl text-sm"></div>
+  </div>
+
+  <!-- Sơ đồ ô đỗ -->
+  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm">
+    <div class="flex justify-between items-center mb-3">
+      <h2 class="font-bold text-sm">Sơ đồ ô đỗ trực quan</h2>
+      <div class="flex gap-2 text-[11px]">
+        <span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded">Trống</span>
+        <span class="px-2 py-0.5 bg-amber-100 text-amber-800 rounded">Đã giữ</span>
+        <span class="px-2 py-0.5 bg-red-100 text-red-800 rounded">Đang sử dụng</span>
+        <span class="px-2 py-0.5 bg-slate-200 text-slate-700 rounded">Bảo trì</span>
+      </div>
+    </div>
+    <div id="spots-grid" class="grid grid-cols-4 sm:grid-cols-6 gap-2 text-xs">Đang tải...</div>
+  </div>
+
+  <!-- Trình mô phỏng thiết bị & Cảnh báo sai lệch -->
+  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-3">
+    <h2 class="font-bold text-sm">Thiết bị LPR / Cảm biến & Cảnh báo sai lệch</h2>
+    <div id="devices-list" class="grid sm:grid-cols-3 gap-2 text-xs"></div>
+    <div id="alerts-list" class="space-y-2 text-xs"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+async function initGate() {
+  const lots = await apiFetch('/api/gate/lots/');
+  const sel = document.getElementById('gate-lot-select');
+  sel.innerHTML = lots.length ? lots.map(l => `<option value="${l.id}">${l.name}</option>`).join('') : '<option value="">Chưa được phân công bãi</option>';
+  if (lots.length) loadGateData();
+}
+
+async function loadGateData() {
+  const lotId = document.getElementById('gate-lot-select').value;
+  if (!lotId) return;
+  const [spots, devData] = await Promise.all([
+    apiFetch(`/api/gate/lots/${lotId}/spots/`),
+    apiFetch(`/api/devices/?lot_id=${lotId}`),
+  ]);
+  const colorMap = {
+    AVAILABLE: 'bg-emerald-50 border-emerald-300 text-emerald-800',
+    RESERVED: 'bg-amber-50 border-amber-300 text-amber-800',
+    OCCUPIED: 'bg-red-50 border-red-300 text-red-800',
+    MAINTENANCE: 'bg-slate-100 border-slate-300 text-slate-600',
+  };
+  document.getElementById('spots-grid').innerHTML = spots.length
+    ? spots.map(s => `<div class="p-2 border rounded-xl text-center ${colorMap[s.status] || ''}">
+        <div class="font-bold">${s.spot_code}</div>
+        <div class="text-[10px]">${s.status_display}</div>
+      </div>`).join('')
+    : '<p class="col-span-4 text-slate-500">Bãi quản lý theo tổng sức chứa.</p>';
+
+  document.getElementById('devices-list').innerHTML = devData.devices.map(d => `
+    <div class="p-2.5 border rounded-xl space-y-1">
+      <div class="font-bold">${d.name}</div>
+      <div class="text-slate-500">${d.device_type_display} • ${d.status}</div>
+      <div class="flex gap-1 pt-1">
+        <button onclick="simDevice(${d.id}, 'LPR_ENTRY')" class="px-2 py-1 bg-blue-50 text-blue-700 rounded">Thử đọc biển</button>
+        <button onclick="simDevice(${d.id}, 'OFFLINE')" class="px-2 py-1 bg-red-50 text-red-700 rounded">Mất kết nối</button>
+      </div>
+    </div>`).join('');
+
+  document.getElementById('alerts-list').innerHTML = devData.alerts.map(a => `
+    <div class="p-2.5 border border-amber-200 bg-amber-50 rounded-xl flex justify-between items-center gap-2">
+      <div><strong>[${a.alert_type}]</strong> ${a.message} <span class="text-slate-500">(${a.status_display})</span></div>
+      ${a.status === 'OPEN' ? `<button onclick="resolveAlert(${a.id})" class="px-2.5 py-1 bg-amber-600 text-white rounded-lg">Xác nhận / Sửa</button>` : ''}
+    </div>`).join('');
+}
+
+async function gateAction(type) {
+  const lotId = document.getElementById('gate-lot-select').value;
+  const code = document.getElementById('gate-code-input').value;
+  const box = document.getElementById('gate-result-box');
+  try {
+    const res = await apiFetch(`/api/gate/${type}/`, { method: 'POST', body: JSON.stringify({ lot_id: lotId, code }) });
+    box.className = 'p-3 rounded-xl text-sm bg-emerald-50 border border-emerald-200 text-emerald-800';
+    box.textContent = res.is_duplicate ? res.detail : `Thành công: ${res.booking_code} (${res.plate_number})` + (res.final_fee ? ` — Thu ${formatVND(res.final_fee)}` : '');
+    box.classList.remove('hidden');
+    loadGateData();
+  } catch (err) {
+    box.className = 'p-3 rounded-xl text-sm bg-red-50 border border-red-200 text-red-800';
+    box.textContent = err.message;
+    box.classList.remove('hidden');
+  }
+}
+
+async function gateWalkin() {
+  const lotId = document.getElementById('gate-lot-select').value;
+  const plate = await uiPrompt('Tiếp nhận khách vãng lai', 'Nhập biển số xe (VD: 51H-67890)');
+  if (!plate) return;
+  try {
+    const res = await apiFetch('/api/gate/walkin/', { method: 'POST', body: JSON.stringify({ lot_id: lotId, plate_number: plate }) });
+    showToast(`Đã tiếp nhận vãng lai: ${res.booking_code} (Ô ${res.spot})`);
+    loadGateData();
+  } catch (err) { showToast(err.message, true); }
+}
+
+async function gateException() {
+  const lotId = document.getElementById('gate-lot-select').value;
+  const reason = await uiPrompt('Ghi nhận ngoại lệ tại cổng', 'VD: Khách mất vé, đã đối chiếu giấy tờ xe');
+  if (!reason) return;
+  await apiFetch('/api/gate/exceptions/', { method: 'POST', body: JSON.stringify({ lot_id: lotId, incident_type: 'LOST_TICKET', reason }) });
+  showToast('Đã ghi nhận ngoại lệ vào nhật ký!');
+}
+
+async function shiftHandover() {
+  const lotId = document.getElementById('gate-lot-select').value;
+  const res = await apiFetch('/api/gate/shifts/handover/', { method: 'POST', body: JSON.stringify({ lot_id: lotId, notes: 'Bàn giao cuối ca' }) });
+  showToast(`Kết ca xong! Xe còn trong bãi: ${res.vehicles_remaining}, Tiền mặt: ${formatVND(res.cash_collected)}`);
+}
+
+async function simDevice(deviceId, eventType) {
+  let plate = '';
+  let bcode = '';
+  if (eventType === 'LPR_ENTRY') {
+    bcode = (await uiPrompt('Mô phỏng LPR Camera', 'Nhập mã vé cần đối chiếu (hoặc bỏ trống)')) || '';
+    plate = (await uiPrompt('Biển số camera đọc được', 'VD: 51H-99999', '51H-99999')) || '51H-99999';
+  }
+  await apiFetch('/api/devices/simulate/', { method: 'POST', body: JSON.stringify({ device_id: deviceId, event_type: eventType, booking_code: bcode, detected_plate: plate }) });
+  showToast('Đã mô phỏng sự kiện thiết bị!');
+  loadGateData();
+}
+
+async function resolveAlert(id) {
+  const reason = await uiPrompt('Xử lý cảnh báo sai lệch', 'Nhập lý do xác nhận hoặc sửa dữ liệu');
+  if (!reason) return;
+  await apiFetch(`/api/devices/discrepancies/${id}/resolve/`, { method: 'POST', body: JSON.stringify({ action: 'CORRECTED', reason }) });
+  showToast('Đã xử lý cảnh báo sai lệch.');
+  loadGateData();
+}
+
+initGate();
+</script>
+{% endblock %}

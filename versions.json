@@ -1,0 +1,26 @@
+{
+  "admin_center/portal_views.py": {
+    "old": "30f39fcd9acdbb0cededc0cfef5473f13f40b121c5857a7d83fcf79d091e220a",
+    "new": "6be2211ad25812360bfa5dd3ef68b90561021c4053e3973b01d0e6a81874f59d"
+  },
+  "lots/views.py": {
+    "old": "cf21f48b28cc5fa38caf9f78dcf6f5a87bf9581b7487cbc91ee5b158e738eca6",
+    "new": "505369bfb5d8d15b679c43fd9bb796dffe57e2cd31d3d2e834721b0499dfa0b2"
+  },
+  "templates/base.html": {
+    "old": "859c1d5a0bc594b49b950f8c15b8ff4b8175f52ad0292da863bd7b8e83de3b7b",
+    "new": "c9732159e24ac04e1aa177194af9d07a2f5a8a2cea403519c072c98b9a2ee682"
+  },
+  "templates/portals/home.html": {
+    "old": "1d17f31622257df5d5816940059b15964126c093759a4225a20d2aa6c0074bd6",
+    "new": "fe0ff68ff1a940862085bf3ece106b50b5b162033c19be2820dfd55d3981b5b6"
+  },
+  "templates/portals/driver.html": {
+    "old": "767180112d3cba252097bd610326404ebd9f3e4ab525919fb71c6a6e9ffe6bc3",
+    "new": "2971edb90a353c31793ed1d060146ef69f6011a7111439f4ab8579bd49083429"
+  },
+  "templates/portals/gate.html": {
+    "old": "44a1ca10292c1f6f6307f121b4bef82299d69f4e2bef2434c3050c5a19b020c3",
+    "new": "284507cf288f392cd2aafdf2d6498381fc712d8d1ee6d9774204487931b7a6ba"
+  }
+}

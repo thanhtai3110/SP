@@ -1,0 +1,745 @@
+{% extends 'base.html' %}
+{% block title %}Smart Parking — Tìm bãi đỗ xe thông minh{% endblock %}
+{% block extra_head %}
+  {% if not GOOGLE_MAPS_API_KEY %}
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 rounded-3xl p-5 sm:p-6 mb-5 text-white shadow-lg">
+  <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <div>
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 text-blue-200 text-[11px] font-semibold mb-2">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Hoạt động tại TP.HCM • Hà Nội • Đà Nẵng
+      </span>
+      <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">Tìm & Đặt chỗ đỗ xe thông minh</h1>
+      <p class="text-xs sm:text-sm text-slate-300 mt-1">So sánh giá, xem cổng vào & lối đi bộ trên bản đồ, nhận vé QR tức thì.</p>
+    </div>
+    <div class="grid grid-cols-3 gap-2 shrink-0">
+      <button onclick="switchDriverTab('search')" id="tab-btn-search" class="py-2.5 px-3.5 rounded-2xl bg-white text-slate-900 font-bold text-xs sm:text-sm shadow-sm flex items-center justify-center gap-1.5 transition">
+        <span>Tìm bãi</span>
+      </button>
+      <button onclick="switchDriverTab('tickets')" id="tab-btn-tickets" class="py-2.5 px-3.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition">
+        <span>Vé của tôi</span>
+      </button>
+      <button onclick="openNearestDirections()" class="py-2.5 px-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs sm:text-sm shadow-sm flex items-center justify-center gap-1.5 transition">
+        <span>Chỉ đường</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- TAB 1: TÌM BÃI & BẢN ĐỒ TƯƠNG TÁC -->
+<section id="tab-search" class="space-y-4">
+  <div class="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-3">
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+      <select id="f-province" onchange="searchLots()" class="md:col-span-3 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500">
+        <option value="">Tất cả tỉnh thành</option>
+        <option value="HCM">TP. Hồ Chí Minh</option>
+        <option value="HN">Hà Nội</option>
+        <option value="DN">Đà Nẵng</option>
+        <option value="CT">Cần Thơ</option>
+        <option value="HP">Hải Phòng</option>
+        <option value="KH">Khánh Hòa (Nha Trang)</option>
+        <option value="VT">Bà Rịa - Vũng Tàu</option>
+        <option value="BD">Bình Dương</option>
+      </select>
+      <div class="md:col-span-6 relative">
+        <input aria-label="Điểm đến hoặc tên bãi xe" id="f-query" type="text" placeholder="Tìm theo điểm đến: Bệnh viện, Sân bay, Trường học, TTTM..." class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white" />
+      </div>
+      <div class="md:col-span-3 flex gap-2">
+        <button onclick="useCurrentLocation()" class="flex-1 px-3 py-2.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-semibold text-slate-700 transition">📍 Gần tôi</button>
+        <button onclick="searchLots()" class="flex-1 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold shadow-sm transition">Tìm bãi</button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-2 text-xs">
+      <label class="filter-label">Loại xe<select id="f-vehicle" onchange="searchLots()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium">
+        <option value="CAR_4">Ô tô 4-5 chỗ</option>
+        <option value="CAR_7">Ô tô 7 chỗ / SUV</option>
+        <option value="EV_CAR">Ô tô điện</option>
+        <option value="MOTORBIKE">Xe máy</option>
+      </select></label>
+      <label class="filter-label">Giờ đến<input id="f-start" type="datetime-local" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl" /></label>
+      <label class="filter-label">Giờ rời bãi<input id="f-end" type="datetime-local" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl" /></label>
+      <label class="filter-label">Sắp xếp<select id="f-pref" onchange="searchLots()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium">
+        <option value="">Gợi ý: Tự động</option>
+        <option value="CHEAPEST">💰 Tiết kiệm nhất</option>
+        <option value="LEAST_WALKING">🚶 Đi bộ ít nhất</option>
+        <option value="OVERNIGHT">🌙 Gửi qua đêm</option>
+      </select></label>
+      <label class="filter-label">Tiện ích<select id="f-amenity" onchange="searchLots()" class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium">
+        <option value="">Tất cả tiện ích</option>
+        <option value="covered">Có mái che</option>
+        <option value="overnight">Gửi qua đêm</option>
+        <option value="ev_charging">Trạm sạc EV</option>
+        <option value="accessible">Lối người khuyết tật</option>
+      </select></label>
+    </div>
+  </div>
+
+  <!-- Thanh so sánh tối đa 3 bãi -->
+  <div id="compare-bar" class="hidden bg-indigo-50 border border-indigo-200 px-4 py-3 rounded-2xl flex items-center justify-between text-sm">
+    <span class="text-indigo-900">Đã chọn <strong id="compare-count">0</strong>/3 bãi để so sánh</span>
+    <button onclick="openCompareModal()" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-sm">So sánh ngay</button>
+  </div>
+
+  <!-- Bản đồ Google Maps tiếng Việt + Danh sách đồng bộ -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <div class="lg:col-span-7 lg:sticky lg:top-20 bg-white rounded-3xl border border-slate-200/80 overflow-hidden shadow-md relative">
+      <div class="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs bg-white">
+        <div class="flex items-center gap-3 font-semibold text-slate-700">
+          <span>🗺 Bản đồ đường phố</span>
+          <span class="inline-flex items-center gap-1 text-[11px] font-normal text-slate-500">
+            <span class="w-2.5 h-2.5 rounded-full bg-red-500 inline-block"></span> Vị trí / Điểm đến
+            <span class="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block ml-1.5"></span> Cổng vào
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block ml-1.5"></span> Lối đi bộ
+          </span>
+        </div>
+        <div class="flex items-center gap-2">
+          {% if not GOOGLE_MAPS_API_KEY %}
+          <button onclick="toggleMapLayer()" id="btn-map-layer" class="px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition">🛰 Lớp: Đường phố</button>
+          {% endif %}
+          <span class="text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full font-semibold">Tiếng Việt</span>
+        </div>
+      </div>
+      <div id="map-container" class="parkly-map-box z-10 bg-slate-100"></div>
+    </div>
+
+    <div class="lg:col-span-5 space-y-3 lg:max-h-[650px] lg:overflow-y-auto pr-1" id="lot-results">
+      <div class="bg-white p-8 rounded-3xl border border-slate-200 text-center text-sm text-slate-500">Đang tải danh sách bãi đỗ xe...</div>
+    </div>
+  </div>
+</section>
+
+<!-- TAB 2: VÉ CỦA TÔI -->
+<section id="tab-tickets" class="hidden space-y-5">
+  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm">
+    <h2 class="font-extrabold text-base text-slate-900 mb-3">Vé điện tử & Lượt gửi của tôi</h2>
+    <div id="my-bookings-list" class="space-y-3 text-sm">
+      <p class="text-slate-500">Vui lòng đăng nhập để xem vé của bạn.</p>
+    </div>
+  </div>
+
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-2.5">
+      <div class="flex justify-between items-center">
+        <h3 class="font-bold text-sm text-slate-900">🚗 Phương tiện của tôi</h3>
+        <button onclick="addVehiclePrompt()" class="px-3 py-1 bg-blue-600 text-white rounded-xl text-xs font-bold">+ Thêm xe</button>
+      </div>
+      <div id="my-vehicles-list" class="space-y-2 text-xs text-slate-600">Chưa có phương tiện nào.</div>
+    </div>
+    <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-2.5">
+      <h3 class="font-bold text-sm text-slate-900">⭐ Bãi đỗ xe yêu thích</h3>
+      <div id="my-favorites-list" class="space-y-2 text-xs text-slate-600">Chưa lưu bãi yêu thích nào.</div>
+    </div>
+  </div>
+
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm">
+      <h3 class="font-bold text-sm text-slate-900 mb-2.5">⏳ Danh sách chờ (Waitlist)</h3>
+      <div id="my-waitlist" class="space-y-2 text-xs text-slate-600">Chưa có mục chờ nào.</div>
+    </div>
+    <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm">
+      <h3 class="font-bold text-sm text-slate-900 mb-2.5">📅 Gói vé tháng hiện có</h3>
+      <div id="monthly-plans-list" class="space-y-2 text-xs">Đang tải...</div>
+    </div>
+  </div>
+</section>
+
+<!-- MODAL ĐẶT CHỖ -->
+<div id="booking-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+  <div class="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl">
+    <div class="flex justify-between items-center">
+      <h3 class="font-extrabold text-base text-slate-900" id="bm-lot-name">Đặt chỗ</h3>
+      <button onclick="closeBookingModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500">✕</button>
+    </div>
+    <div id="bm-quote-box" class="bg-blue-50/70 border border-blue-100 p-3.5 rounded-2xl text-xs space-y-1"></div>
+    <div class="space-y-2.5 text-sm">
+      <input id="bm-plate" type="text" placeholder="Biển số xe (VD: 51H-12345)" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      <select id="bm-type" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl" onchange="refreshQuote()">
+        <option value="PREBOOK">Đặt trước theo khung giờ</option>
+        <option value="OVERNIGHT">Gửi qua đêm</option>
+        <option value="HOURLY">Gửi theo lượt</option>
+      </select>
+      <div class="flex gap-2">
+        <input id="bm-promo" type="text" placeholder="Mã ưu đãi (VD: PARKLY20)" class="flex-1 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs" />
+        <button onclick="refreshQuote()" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-semibold">Áp dụng</button>
+      </div>
+      <select id="bm-pay-method" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+        <option value="ONLINE_DEMO">Thanh toán trực tuyến (Cổng Demo)</option>
+        <option value="AT_LOT_CASH">Trả tiền mặt tại bãi</option>
+        <option value="ENTERPRISE_WALLET">Ngân sách Doanh nghiệp</option>
+      </select>
+      <label class="flex items-center gap-2 text-xs text-slate-600 pt-1">
+        <input id="bm-business" type="checkbox" class="rounded" /> Chuyến đi công việc (tính vào hạn mức Doanh nghiệp)
+      </label>
+    </div>
+    <div class="flex gap-2 pt-2">
+      <button onclick="submitBooking()" class="flex-1 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl font-bold text-sm shadow-sm">Xác nhận đặt chỗ</button>
+      <button onclick="joinWaitlistForLot()" class="px-3.5 py-3 border border-slate-200 hover:bg-slate-50 rounded-xl text-xs font-semibold">Vào DS chờ</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL SO SÁNH -->
+<div id="compare-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+  <div class="bg-white rounded-3xl max-w-3xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl">
+    <div class="flex justify-between items-center">
+      <h3 class="font-extrabold text-base text-slate-900">So sánh bãi đỗ xe (tối đa 3 bãi)</h3>
+      <button onclick="document.getElementById('compare-modal').classList.add('hidden')" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500">✕</button>
+    </div>
+    <div id="compare-body" class="overflow-x-auto text-xs"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+{% if GOOGLE_MAPS_API_KEY %}
+<script src="https://maps.googleapis.com/maps/api/js?key={{ GOOGLE_MAPS_API_KEY }}"></script>
+{% endif %}
+<script>
+let currentResults = [];
+let searchVersion = 0;
+let compareIds = [];
+let selectedLotId = null;
+let userCoords = null;
+let gMap = null;
+let gMarkers = [];
+let lMap = null;
+let lCluster = null;
+let lExtraLayer = null;
+let lBaseLayer = null;
+let isSatellite = false;
+
+(function initDefaults() {
+  const qs = new URLSearchParams(window.location.search);
+  if (qs.get('province')) document.getElementById('f-province').value = qs.get('province');
+  if (qs.get('q')) document.getElementById('f-query').value = qs.get('q');
+  if (qs.get('vehicle_type')) document.getElementById('f-vehicle').value = qs.get('vehicle_type');
+
+  const now = new Date(Date.now() + 15 * 60000);
+  const end = new Date(now.getTime() + 2 * 3600000);
+  const toLocal = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  document.getElementById('f-start').value = toLocal(now);
+  document.getElementById('f-end').value = toLocal(end);
+  document.getElementById('f-query').addEventListener('keydown', event => {
+    if (event.key === 'Enter') searchLots();
+  });
+  for (const id of ['f-start', 'f-end']) {
+    document.getElementById(id).addEventListener('change', searchLots);
+  }
+
+  // Chỉ xin quyền vị trí hiện tại cho Tài xế (DRIVER) hoặc Khách chưa đăng nhập (GUEST)
+  const currentRole = "{{ CURRENT_USER_ROLE|default:'GUEST' }}";
+  const isDriverOrGuest = (currentRole === 'DRIVER' || currentRole === 'GUEST');
+  if (isDriverOrGuest && !qs.get('province') && !qs.get('q') && navigator.geolocation) {
+    searchLots();
+    uiConfirm(
+      'Cho phép truy cập vị trí hiện tại?',
+      'Smart Parking muốn sử dụng vị trí của bạn để tìm các bãi đỗ xe gần nhất. Nếu từ chối, bạn vẫn có thể tìm theo tỉnh/địa chỉ.'
+    ).then(allowed => {
+      if (!allowed) {
+        showToast('Bạn đã từ chối chia sẻ vị trí. Hãy chọn tỉnh/thành hoặc nhập địa chỉ để tìm bãi.');
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          showToast('Đã định vị vị trí hiện tại của bạn!');
+          searchLots();
+        },
+        () => {
+          showToast('Trình duyệt chưa cấp quyền vị trí — đang hiển thị khu vực mặc định.');
+        },
+        { timeout: 6000 }
+      );
+    });
+  } else {
+    searchLots();
+  }
+})();
+
+function switchDriverTab(tab) {
+  const isSearch = tab === 'search';
+  document.getElementById('tab-search').classList.toggle('hidden', !isSearch);
+  document.getElementById('tab-tickets').classList.toggle('hidden', isSearch);
+  document.getElementById('tab-btn-search').className = isSearch
+    ? 'py-2.5 px-3.5 rounded-2xl bg-white text-slate-900 font-bold text-xs sm:text-sm shadow-sm flex items-center justify-center gap-1.5 transition'
+    : 'py-2.5 px-3.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition';
+  document.getElementById('tab-btn-tickets').className = !isSearch
+    ? 'py-2.5 px-3.5 rounded-2xl bg-white text-slate-900 font-bold text-xs sm:text-sm shadow-sm flex items-center justify-center gap-1.5 transition'
+    : 'py-2.5 px-3.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition';
+  if (!isSearch) loadMyTickets();
+  else if (lMap) setTimeout(() => lMap.invalidateSize(), 150);
+}
+
+function useCurrentLocation() {
+  if (!navigator.geolocation) {
+    showToast('Trình duyệt không hỗ trợ định vị. Hãy nhập địa chỉ.', true);
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      showToast('Đã lấy vị trí hiện tại');
+      searchLots();
+    },
+    () => showToast('Bạn đã từ chối quyền vị trí. Vẫn có thể tìm theo tỉnh/địa chỉ.', true)
+  );
+}
+
+async function searchLots() {
+  const version = ++searchVersion;
+  const params = new URLSearchParams({
+    province: document.getElementById('f-province').value,
+    q: document.getElementById('f-query').value,
+    vehicle_type: document.getElementById('f-vehicle').value,
+    start_at: document.getElementById('f-start').value,
+    end_at: document.getElementById('f-end').value,
+    preference: document.getElementById('f-pref').value,
+    amenities: document.getElementById('f-amenity').value,
+  });
+  if (!params.get('start_at') || !params.get('end_at') || params.get('end_at') <= params.get('start_at')) {
+    showToast('Giờ rời bãi phải sau giờ đến.', true);
+    return;
+  }
+  if (userCoords) {
+    params.set('lat', userCoords.lat);
+    params.set('lng', userCoords.lng);
+  }
+  const container = document.getElementById('lot-results');
+  container.innerHTML = '<div class="bg-white p-8 rounded-3xl border text-center text-sm text-slate-500">Đang tìm bãi đỗ xe phù hợp...</div>';
+  try {
+    const data = await apiFetch('/api/lots/search/?' + params.toString());
+    if (version !== searchVersion) return;
+    currentResults = data.results || [];
+    compareIds = compareIds.filter(id => currentResults.some(lot => lot.id === id));
+    document.getElementById('compare-count').textContent = compareIds.length;
+    document.getElementById('compare-bar').classList.toggle('hidden', !compareIds.length);
+    renderLots(currentResults);
+    try {
+      renderMap(data.destination, currentResults);
+      if (!window.google?.maps && !window.L) throw new Error();
+    } catch {
+      document.getElementById('map-container').textContent = 'Bản đồ chưa tải được. Chọn Chỉ đường trên thẻ bãi để mở Google Maps.';
+    }
+  } catch (err) {
+    if (version !== searchVersion) return;
+    container.textContent = err.message;
+  }
+}
+
+function renderMap(dest, lots) {
+  if (window.google && window.google.maps) {
+    if (!gMap) {
+      gMap = new google.maps.Map(document.getElementById('map-container'), {
+        center: { lat: dest.lat, lng: dest.lng }, zoom: 13,
+      });
+    } else {
+      gMap.setCenter({ lat: dest.lat, lng: dest.lng });
+    }
+    gMarkers.forEach(m => m.setMap(null));
+    gMarkers = [];
+    gMarkers.push(new google.maps.Marker({ position: { lat: dest.lat, lng: dest.lng }, map: gMap, label: 'Đ', title: 'Điểm đến' }));
+    lots.forEach(l => {
+      const m = new google.maps.Marker({ position: { lat: l.entry_lat, lng: l.entry_lng }, map: gMap, title: `${l.name} (Cổng vào)` });
+      m.addListener('click', () => openBookingModal(l.id));
+      gMarkers.push(m);
+      if (l.walk_exit_lat && l.walk_exit_lng) {
+        gMarkers.push(new google.maps.Marker({ position: { lat: l.walk_exit_lat, lng: l.walk_exit_lng }, map: gMap, label: 'B', title: `${l.name} (Lối đi bộ)` }));
+      }
+    });
+    return;
+  }
+
+  // Bản đồ đường phố tiếng Việt (Google Maps tiles) + chuyển lớp Vệ tinh
+  if (window.L) {
+    if (!lMap) {
+      lMap = L.map('map-container').setView([dest.lat, dest.lng], 14);
+      lBaseLayer = L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&hl=vi&x={x}&y={y}&z={z}', {
+        subdomains: ['0', '1', '2', '3'],
+        maxZoom: 20,
+        attribution: '&copy; Google Maps'
+      }).addTo(lMap);
+      lCluster = L.markerClusterGroup ? L.markerClusterGroup() : L.layerGroup();
+      lExtraLayer = L.layerGroup().addTo(lMap);
+      lMap.addLayer(lCluster);
+      setTimeout(() => lMap.invalidateSize(), 250);
+    }
+    lCluster.clearLayers();
+    lExtraLayer.clearLayers();
+
+    const destIcon = L.divIcon({
+      className: 'custom-pin',
+      html: `<div style="background:#ef4444;color:#fff;width:28px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)">Đ</div>`,
+      iconSize: [28, 28], iconAnchor: [14, 14]
+    });
+    L.marker([dest.lat, dest.lng], { icon: destIcon }).bindPopup('<strong>Điểm đến</strong>').addTo(lExtraLayer);
+
+    const bounds = [[dest.lat, dest.lng]];
+    lots.forEach(l => {
+      bounds.push([l.entry_lat, l.entry_lng]);
+      const gateIcon = L.divIcon({
+        className: 'custom-pin',
+        html: `<div style="background:#2563eb;color:#fff;padding:3px 8px;border-radius:999px;font-weight:700;font-size:11px;white-space:nowrap;border:2px solid #fff;box-shadow:0 2px 8px rgba(37,99,235,.4)">${Math.round(l.estimated_fee/1000)}k • ${l.available_spots} chỗ</div>`,
+        iconSize: [78, 24], iconAnchor: [39, 12]
+      });
+      const marker = L.marker([l.entry_lat, l.entry_lng], { icon: gateIcon });
+      marker.bindPopup(`
+        <div style="min-width:190px;font-family:Inter,sans-serif">
+          <div style="font-weight:700;font-size:13px;margin-bottom:2px">${l.name}</div>
+          <div style="font-size:11px;color:#64748b;margin-bottom:6px">${l.address}</div>
+          <div style="font-size:12px;font-weight:700;color:#2563eb;margin-bottom:6px">${formatVND(l.estimated_fee)} • Còn ${l.available_spots} chỗ</div>
+          <button onclick="openBookingModal(${l.id})" style="width:100%;background:#2563eb;color:#fff;border:none;padding:6px 10px;border-radius:8px;font-weight:600;font-size:11px;cursor:pointer">Đặt chỗ ngay</button>
+        </div>
+      `);
+      lCluster.addLayer(marker);
+
+      if (l.walk_exit_lat && l.walk_exit_lng) {
+        const walkIcon = L.divIcon({
+          className: 'custom-pin',
+          html: `<div style="background:#10b981;color:#fff;width:22px;height:22px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:10px;border:2px solid #fff">B</div>`,
+          iconSize: [22, 22], iconAnchor: [11, 11]
+        });
+        L.marker([l.walk_exit_lat, l.walk_exit_lng], { icon: walkIcon })
+          .bindPopup(`<strong>Lối đi bộ ra</strong><br>${l.name}`)
+          .addTo(lExtraLayer);
+      }
+    });
+
+    // Chỉ gom khung nhìn (bounds) theo các bãi gần điểm đến/vị trí hiện tại (<= 30km) để bản đồ không bị zoom quá rộng
+    const nearbyBounds = [[dest.lat, dest.lng]];
+    lots.forEach(l => {
+      if ((l.straight_distance_km || 0) <= 30) {
+        nearbyBounds.push([l.entry_lat, l.entry_lng]);
+      }
+    });
+
+    if (nearbyBounds.length > 1) {
+      lMap.fitBounds(nearbyBounds, { padding: [40, 40], maxZoom: 15 });
+    } else {
+      lMap.setView([dest.lat, dest.lng], 14);
+    }
+  }
+}
+
+function toggleMapLayer() {
+  if (!lMap || !lBaseLayer) return;
+  isSatellite = !isSatellite;
+  const lyrs = isSatellite ? 'y' : 'm';
+  lBaseLayer.setUrl(`https://mt{s}.google.com/vt/lyrs=${lyrs}&hl=vi&x={x}&y={y}&z={z}`);
+  const btn = document.getElementById('btn-map-layer');
+  if (btn) btn.textContent = isSatellite ? '🗺 Lớp: Vệ tinh' : '🛰 Lớp: Đường phố';
+}
+
+function focusLotOnMap(lat, lng) {
+  if (gMap) { gMap.panTo({ lat, lng }); gMap.setZoom(16); }
+  if (lMap) { lMap.flyTo([lat, lng], 16, { duration: 0.6 }); }
+}
+
+function renderLots(lots) {
+  const container = document.getElementById('lot-results');
+  if (!lots.length) {
+    container.innerHTML = '<div class="bg-white p-8 rounded-3xl border text-center text-sm text-slate-500">Không tìm thấy bãi đỗ xe phù hợp.</div>';
+    return;
+  }
+  const amenityLabel = { covered: 'Mái che', overnight: 'Qua đêm', ev_charging: 'Sạc EV', accessible: 'Khuyết tật', cctv: 'Camera 24/7' };
+  container.innerHTML = lots.map(l => {
+    const gmapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${l.entry_lat},${l.entry_lng}`;
+    const checked = compareIds.includes(l.id) ? 'checked' : '';
+    const badges = (l.recommendation_reasons || []).map(r => `<span class="px-2.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200/70 rounded-full text-[11px] font-semibold">✨ ${r}</span>`).join('');
+    const amenities = (l.amenities || []).map(a => `<span class="px-2 py-0.5 bg-slate-100 text-slate-600 rounded-lg text-[11px] font-medium">${amenityLabel[a] || a}</span>`).join('');
+    return `
+    <div class="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/80 shadow-sm card-hover space-y-3 cursor-pointer" onclick="focusLotOnMap(${l.entry_lat}, ${l.entry_lng})">
+      <div class="flex justify-between items-start gap-3">
+        <div>
+          <h3 class="font-bold text-base text-slate-900">${l.name}</h3>
+          <p class="text-xs text-slate-500 mt-0.5">${l.address} • ${l.province_name}</p>
+        </div>
+        <div class="text-right shrink-0">
+          <div class="font-extrabold text-blue-600 text-base">${formatVND(l.estimated_fee)}</div>
+          <div class="text-[11px] font-semibold ${l.available_spots > 0 ? 'text-emerald-600' : 'text-red-600'}">
+            ${l.available_spots > 0 ? `Còn ${l.available_spots} chỗ` : 'Hết chỗ'}
+          </div>
+        </div>
+      </div>
+      ${badges ? `<div class="flex flex-wrap gap-1.5">${badges}</div>` : ''}
+      <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-600 bg-slate-50/90 p-3 rounded-2xl border border-slate-100">
+        <div>🚗 Lái xe: ~${l.drive_distance_km} km (${l.drive_minutes}p) • Thẳng ${l.straight_distance_km} km</div>
+        <div>🚶 Đi bộ: ~${l.walk_distance_m}m (${l.walk_minutes}p)</div>
+        <div>🕒 Đóng cửa: <strong>${l.close_time}</strong> • Cao max ${l.max_height_cm}cm</div>
+        <div>📊 Dự báo: <strong>${l.forecast.label}</strong> (${l.forecast.predicted_pct}%)</div>
+      </div>
+      <div class="flex flex-wrap gap-1.5">${amenities}</div>
+      <div class="flex items-center justify-between pt-1 border-t border-slate-100" onclick="event.stopPropagation()">
+        <label class="flex items-center gap-1.5 text-xs font-medium text-slate-600 cursor-pointer">
+          <input type="checkbox" ${checked} onchange="toggleCompare(${l.id}, this.checked)" class="rounded" /> So sánh
+        </label>
+        <div class="flex gap-2">
+          <button onclick="toggleFavorite(${l.id})" class="px-3 py-2 border border-slate-200 hover:bg-amber-50 rounded-xl text-xs font-semibold text-amber-600 transition" title="Lưu bãi yêu thích">★ Lưu</button>
+          <a href="${gmapsUrl}" target="_blank" class="px-3.5 py-2 border border-slate-200 hover:bg-slate-50 rounded-xl text-xs font-semibold text-slate-700 transition">Chỉ đường</a>
+          <button onclick="openBookingModal(${l.id})" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm transition">Đặt chỗ</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggleCompare(id, checked) {
+  if (checked) {
+    if (compareIds.length >= 3) { showToast('Chỉ so sánh tối đa 3 bãi.', true); return searchLots(); }
+    compareIds.push(id);
+  } else {
+    compareIds = compareIds.filter(x => x !== id);
+  }
+  document.getElementById('compare-count').textContent = compareIds.length;
+  document.getElementById('compare-bar').classList.toggle('hidden', compareIds.length === 0);
+}
+
+async function openCompareModal() {
+  const data = currentResults.filter(lot => compareIds.includes(lot.id));
+  document.getElementById('compare-body').innerHTML = `
+    <table class="w-full text-left border-collapse">
+      <thead><tr class="border-b"><th class="py-2">Tiêu chí</th>${data.map(l => `<th class="py-2 font-bold">${l.name}</th>`).join('')}</tr></thead>
+      <tbody>
+        <tr class="border-b"><td class="py-2 font-medium">Tổng giá ước tính</td>${data.map(l => `<td class="font-bold text-blue-600">${formatVND(l.estimated_fee)}</td>`).join('')}</tr>
+        <tr class="border-b"><td class="py-2 font-medium">Khoảng cách lái / đường thẳng</td>${data.map(l => `<td>${l.drive_distance_km} km / ${l.straight_distance_km} km</td>`).join('')}</tr>
+        <tr class="border-b"><td class="py-2 font-medium">Đi bộ sau khi đỗ</td>${data.map(l => `<td>${l.walk_distance_m}m (${l.walk_minutes}p)</td>`).join('')}</tr>
+        <tr class="border-b"><td class="py-2 font-medium">Giờ mở cửa</td>${data.map(l => `<td>${l.open_time} - ${l.close_time}</td>`).join('')}</tr>
+        <tr><td class="py-2 font-medium">Chính sách hủy</td>${data.map(l => `<td>${l.cancellation_policy}</td>`).join('')}</tr>
+      </tbody>
+    </table>`;
+  document.getElementById('compare-modal').classList.remove('hidden');
+}
+
+async function openBookingModal(lotId) {
+  selectedLotId = lotId;
+  const lot = currentResults.find(x => x.id === lotId);
+  document.getElementById('bm-lot-name').textContent = lot ? lot.name : 'Đặt chỗ';
+  document.getElementById('booking-modal').classList.remove('hidden');
+  await refreshQuote();
+}
+
+function closeBookingModal() {
+  document.getElementById('booking-modal').classList.add('hidden');
+}
+
+async function refreshQuote() {
+  if (!selectedLotId) return;
+  const q = await apiFetch('/api/bookings/quote/', {
+    method: 'POST',
+    body: JSON.stringify({
+      lot_id: selectedLotId,
+      vehicle_type: document.getElementById('f-vehicle').value,
+      booking_type: document.getElementById('bm-type').value,
+      start_at: document.getElementById('f-start').value,
+      end_at: document.getElementById('f-end').value,
+      promo_code: document.getElementById('bm-promo').value,
+    }),
+  });
+  document.getElementById('bm-quote-box').innerHTML = `
+    <div class="flex justify-between"><span>Phí ước tính:</span><strong>${formatVND(q.estimated_fee)}</strong></div>
+    <div class="flex justify-between"><span>Giảm giá:</span><span>-${formatVND(q.discount_amount)}</span></div>
+    <div class="flex justify-between text-blue-700 font-extrabold text-sm pt-1 border-t border-blue-200/60"><span>Tổng thanh toán:</span><span>${formatVND(q.final_fee)}</span></div>
+    <div class="text-slate-600 pt-1">• Giữ chỗ: ${q.grace_hold_minutes} phút • Quá giờ: ${formatVND(q.overstay_fee_per_hour)}/giờ</div>
+    <div class="text-slate-600">• ${q.cancellation_policy}</div>
+    ${q.promo_note ? `<div class="text-emerald-700 font-semibold">${q.promo_note}</div>` : ''}`;
+}
+
+async function submitBooking() {
+  try {
+    const res = await apiFetch('/api/bookings/', {
+      method: 'POST',
+      body: JSON.stringify({
+        lot_id: selectedLotId,
+        plate_number: document.getElementById('bm-plate').value,
+        vehicle_type: document.getElementById('f-vehicle').value,
+        booking_type: document.getElementById('bm-type').value,
+        start_at: document.getElementById('f-start').value,
+        end_at: document.getElementById('f-end').value,
+        promo_code: document.getElementById('bm-promo').value,
+        payment_method: document.getElementById('bm-pay-method').value,
+        is_business_trip: document.getElementById('bm-business').checked,
+      }),
+    });
+    closeBookingModal();
+    showToast(`Đặt chỗ thành công! Mã vé: ${res.booking_code}`);
+    switchDriverTab('tickets');
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) {
+      showToast('Vui lòng đăng nhập để đặt chỗ.', true);
+      window.location.href = '/login/';
+      return;
+    }
+    showToast(err.message, true);
+  }
+}
+
+async function joinWaitlistForLot() {
+  try {
+    await apiFetch('/api/waitlist/', {
+      method: 'POST',
+      body: JSON.stringify({
+        lot_id: selectedLotId,
+        vehicle_type: document.getElementById('f-vehicle').value,
+        plate_number: document.getElementById('bm-plate').value,
+        start_at: document.getElementById('f-start').value,
+        end_at: document.getElementById('f-end').value,
+      }),
+    });
+    closeBookingModal();
+    showToast('Đã tham gia danh sách chờ!');
+  } catch (err) { showToast(err.message, true); }
+}
+
+async function loadMyTickets() {
+  try {
+    const [bookings, waitlist, plans, vehicles, favorites] = await Promise.all([
+      apiFetch('/api/bookings/'),
+      apiFetch('/api/waitlist/'),
+      apiFetch('/api/monthly-plans/'),
+      apiFetch('/api/vehicles/'),
+      apiFetch('/api/favorites/'),
+    ]);
+    document.getElementById('my-vehicles-list').innerHTML = vehicles.length
+      ? vehicles.map(v => `<div class="p-2.5 border rounded-xl flex justify-between items-center">
+          <span><strong>${v.plate_number}</strong> • ${v.vehicle_type_display} ${v.brand_model ? `(${v.brand_model})` : ''}</span>
+          <button onclick="deleteVehicle(${v.id})" class="text-rose-600 font-semibold">Xóa</button>
+        </div>`).join('')
+      : 'Chưa có phương tiện nào.';
+    document.getElementById('my-favorites-list').innerHTML = favorites.length
+      ? favorites.map(f => `<div class="p-2.5 border rounded-xl flex justify-between items-center">
+          <span><strong>${f.lot_name}</strong> (${f.province})</span>
+          <button onclick="toggleFavorite(${f.lot_id})" class="text-slate-500 hover:text-rose-600 font-semibold">Bỏ lưu</button>
+        </div>`).join('')
+      : 'Chưa lưu bãi yêu thích nào.';
+    const listEl = document.getElementById('my-bookings-list');
+    if (!bookings.length) {
+      listEl.innerHTML = '<p class="text-slate-500">Bạn chưa có vé nào.</p>';
+    } else {
+      listEl.innerHTML = bookings.map(b => `
+        <div class="border border-slate-200 rounded-2xl p-4 flex flex-col md:flex-row gap-4 justify-between bg-slate-50/40">
+          <div class="flex gap-3.5">
+            <img src="/api/bookings/${b.booking_code}/qr/" alt="QR" class="w-20 h-20 border border-slate-200 rounded-xl bg-white p-1" />
+            <div class="space-y-1">
+              <div class="font-extrabold text-slate-900">${b.booking_code} • ${b.plate_number}
+                <span class="ml-1.5 px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-blue-100 text-blue-800">${b.status_display}</span>
+              </div>
+              <div class="text-xs text-slate-600">${b.lot_name} (${b.lot_address})</div>
+              <div class="text-xs text-slate-500">Ô: <strong>${b.assigned_spot || 'Tự do'}</strong> • Tổng phí: <strong class="text-slate-900">${formatVND(b.final_fee)}</strong> (${b.payment_status_display})</div>
+              ${b.saved_spot_note ? `<div class="text-xs text-emerald-700 font-medium">📍 Vị trí đã lưu: ${b.saved_spot_note}</div>` : ''}
+              ${b.refund_status ? `<div class="text-xs text-amber-700">Hoàn tiền: ${b.refund_status} (${formatVND(b.refund_amount)})</div>` : ''}
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-1.5 items-start text-xs">
+            <a href="https://www.google.com/maps/dir/?api=1&destination=${b.entry_lat},${b.entry_lng}" target="_blank" class="px-3 py-1.5 bg-white border border-slate-200 rounded-xl font-medium hover:bg-slate-50">Chỉ đường</a>
+            <button onclick="saveSpotMemory(${b.id})" class="px-3 py-1.5 bg-white border border-slate-200 rounded-xl font-medium hover:bg-slate-50">Lưu vị trí xe</button>
+            <button onclick="extendBooking(${b.id})" class="px-3 py-1.5 bg-white border border-slate-200 rounded-xl font-medium hover:bg-slate-50">Gia hạn +1h</button>
+            ${['CONFIRMED','PENDING_PAYMENT'].includes(b.status) ? `<button onclick="cancelBooking(${b.id})" class="px-3 py-1.5 bg-white border border-red-200 text-red-600 rounded-xl font-medium hover:bg-red-50">Hủy vé</button>` : ''}
+            ${b.closure_resolution ? `<button onclick="confirmClosure(${b.closure_resolution.id})" class="px-3 py-1.5 bg-amber-600 text-white rounded-xl font-semibold">Xác nhận đổi bãi</button>` : ''}
+          </div>
+        </div>`).join('');
+    }
+    document.getElementById('my-waitlist').innerHTML = waitlist.length
+      ? waitlist.map(w => `<div class="p-2.5 border rounded-xl flex justify-between items-center">
+          <span>${w.lot_name} (${w.status_display})</span>
+          ${w.status === 'OFFERED' ? `<button onclick="confirmWaitlist(${w.id})" class="px-2.5 py-1 bg-emerald-600 text-white rounded-lg font-semibold">Nhận chỗ</button>` : ''}
+        </div>`).join('')
+      : 'Chưa có mục chờ nào.';
+    document.getElementById('monthly-plans-list').innerHTML = plans.map(p =>
+      `<div class="p-2.5 border rounded-xl flex justify-between items-center">
+        <div><strong>${p.name}</strong> (${p.lot_name})<div class="text-slate-500">${p.time_window_desc} • ${p.is_guaranteed_spot ? 'Bảo đảm 1 chỗ' : 'Vào khi còn chỗ'}</div></div>
+        <span class="font-bold text-blue-600">${formatVND(p.price)}</span>
+      </div>`
+    ).join('');
+  } catch (err) {
+    document.getElementById('my-bookings-list').innerHTML = '<p class="text-slate-500">Vui lòng <a href="/login/" class="text-blue-600 font-semibold underline">đăng nhập</a> để xem vé.</p>';
+  }
+}
+
+async function saveSpotMemory(id) {
+  const floor = await uiPrompt('Lưu vị trí đỗ xe', 'VD: Tầng B1 - Cột A03');
+  if (!floor) return;
+  await apiFetch(`/api/bookings/${id}/spot-memory/`, { method: 'POST', body: JSON.stringify({ saved_spot_note: floor }) });
+  showToast('Đã lưu vị trí đỗ xe!');
+  loadMyTickets();
+}
+
+async function extendBooking(id) {
+  try {
+    const check = await apiFetch(`/api/bookings/${id}/extend/`, { method: 'POST', body: JSON.stringify({ extra_hours: 1, confirm: false }) });
+    const ok = await uiConfirm('Xác nhận gia hạn thêm 1 giờ', `Phí gia hạn phát sinh: ${formatVND(check.extra_fee)}. Bạn có muốn xác nhận gia hạn không?`);
+    if (ok) {
+      await apiFetch(`/api/bookings/${id}/extend/`, { method: 'POST', body: JSON.stringify({ extra_hours: 1, confirm: true }) });
+      showToast('Gia hạn thành công!');
+      loadMyTickets();
+    }
+  } catch (err) { showToast(err.data?.conflict_detail || err.message, true); }
+}
+
+async function cancelBooking(id) {
+  const preview = await apiFetch(`/api/bookings/${id}/cancel/`, { method: 'POST', body: JSON.stringify({ confirm: false }) });
+  const ok = await uiConfirm('Xác nhận hủy vé', `Số tiền dự kiến được hoàn: ${formatVND(preview.refund_amount)} (xử lý trong ${preview.estimated_hours} giờ). Bạn chắc chắn muốn hủy?`);
+  if (ok) {
+    await apiFetch(`/api/bookings/${id}/cancel/`, { method: 'POST', body: JSON.stringify({ confirm: true }) });
+    showToast('Đã hủy vé thành công.');
+    loadMyTickets();
+  }
+}
+
+async function confirmWaitlist(id) {
+  await apiFetch(`/api/waitlist/${id}/confirm/`, { method: 'POST' });
+  showToast('Đã xác nhận chỗ từ danh sách chờ!');
+  loadMyTickets();
+}
+
+async function confirmClosure(resId) {
+  await apiFetch(`/api/bookings/closure-confirm/${resId}/`, { method: 'POST', body: JSON.stringify({ action: 'CONFIRM' }) });
+  showToast('Đã xác nhận chuyển bãi!');
+  loadMyTickets();
+}
+
+async function toggleFavorite(lotId) {
+  try {
+    const res = await apiFetch('/api/favorites/', { method: 'POST', body: JSON.stringify({ lot_id: lotId }) });
+    showToast(res.favorited ? 'Đã lưu bãi vào danh sách yêu thích!' : 'Đã bỏ lưu bãi yêu thích.');
+    if (!document.getElementById('tab-tickets').classList.contains('hidden')) loadMyTickets();
+  } catch (err) {
+    showToast(err.status === 401 || err.status === 403 ? 'Vui lòng đăng nhập để lưu bãi yêu thích.' : err.message, true);
+  }
+}
+
+async function addVehiclePrompt() {
+  const plate = await uiPrompt('Thêm phương tiện mới', 'Nhập biển số xe (VD: 51H-67890)');
+  if (!plate) return;
+  try {
+    await apiFetch('/api/vehicles/', { method: 'POST', body: JSON.stringify({ plate_number: plate, vehicle_type: 'CAR_4' }) });
+    showToast(`Đã thêm xe ${plate.toUpperCase()}!`);
+    loadMyTickets();
+  } catch (err) { showToast(err.message, true); }
+}
+
+async function deleteVehicle(id) {
+  try {
+    await apiFetch(`/api/vehicles/${id}/`, { method: 'DELETE' });
+    showToast('Đã xóa phương tiện.');
+    loadMyTickets();
+  } catch (err) { showToast(err.message, true); }
+}
+
+function openNearestDirections() {
+  if (currentResults.length) {
+    const l = currentResults[0];
+    window.open(`https://www.google.com/maps/dir/?api=1&destination=${l.entry_lat},${l.entry_lng}`, '_blank');
+  } else {
+    showToast('Chưa có bãi nào được chọn.', true);
+  }
+}
+</script>
+{% endblock %}

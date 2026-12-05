@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% block title %}Parkly · Tìm bãi đỗ xe{% endblock %}
+{% block content %}
+<section class="arrival">
+  <div><h1>Bạn muốn đỗ xe <br>ở đâu?</h1>
+    <form action="/driver/" method="get" class="arrival-form">
+      <label class="destination">Điểm đến<input name="q" type="search" placeholder="Tên đường, bệnh viện, sân bay…" /></label>
+      <label>Tỉnh thành<select name="province"><option value="">Tất cả khu vực</option>{% for p in provinces %}<option value="{{ p.code }}">{{ p.name }}</option>{% endfor %}</select></label>
+      <label>Phương tiện<select name="vehicle_type"><option value="CAR_4">Ô tô 4–5 chỗ</option><option value="CAR_7">Ô tô 7 chỗ</option><option value="EV_CAR">Ô tô điện</option><option value="MOTORBIKE">Xe máy</option></select></label>
+      <button type="submit">Tìm bãi đỗ</button>
+    </form>
+  </div>
+  <div class="garage-art" aria-hidden="true"><b>P</b><i></i><span>↗</span></div>
+</section>
+<section class="lot-directory"><header><h2>Danh sách bãi đỗ</h2><a href="/driver/">Xem bản đồ</a></header>
+<div class="directory-list">{% for lot in featured_lots %}<a href="/driver/?province={{ lot.province.code|urlencode }}&amp;q={{ lot.name|urlencode }}"><span><strong>{{ lot.name }}</strong><small>{{ lot.address }}</small></span><span class="city">{{ lot.province.name }}</span></a>{% empty %}<p>Chưa có bãi được duyệt để hiển thị.</p>{% endfor %}</div></section>
+{% if request.user.is_authenticated %}
+<section class="mt-8 space-y-4">
+  <div>
+    <h2 class="text-xl font-extrabold text-slate-900">Không gian làm việc của bạn ({{ request.user.get_role_display }})</h2>
+    <p class="text-xs text-slate-500 mt-0.5">Các chức năng được mở khóa theo vai trò tài khoản đang đăng nhập</p>
+  </div>
+  <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <a href="/driver/" class="bg-white p-5 rounded-3xl border border-blue-200 shadow-sm card-hover flex flex-col justify-between gap-4">
+      <div class="space-y-2">
+        <div class="w-10 h-10 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center text-sm font-extrabold">P</div>
+        <h3 class="font-bold text-base text-slate-900">Tìm bãi & Vé của tôi</h3>
+        <p class="text-xs text-slate-500">Bản đồ bãi xe, đặt chỗ, vé QR và gia hạn.</p>
+      </div>
+      <span class="text-xs font-bold text-blue-600">Mở bản đồ →</span>
+    </a>
+
+    {% if request.user.role == 'STAFF' or request.user.role == 'PARTNER' or request.user.is_any_admin %}
+    <a href="/gate/" class="bg-white p-5 rounded-3xl border border-emerald-200 shadow-sm card-hover flex flex-col justify-between gap-4">
+      <div class="space-y-2">
+        <div class="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-sm font-extrabold">NV</div>
+        <h3 class="font-bold text-base text-slate-900">Cổng Nhân viên</h3>
+        <p class="text-xs text-slate-500">Quét xe vào/ra, sơ đồ từng ô đỗ, kết ca & LPR.</p>
+      </div>
+      <span class="text-xs font-bold text-emerald-600">Vào cổng NV →</span>
+    </a>
+    {% endif %}
+
+    {% if request.user.role == 'PARTNER' or request.user.is_any_admin %}
+    <a href="/partner/" class="bg-white p-5 rounded-3xl border border-indigo-200 shadow-sm card-hover flex flex-col justify-between gap-4">
+      <div class="space-y-2">
+        <div class="w-10 h-10 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center text-sm font-extrabold">CB</div>
+        <h3 class="font-bold text-base text-slate-900">Cổng Chủ bãi</h3>
+        <p class="text-xs text-slate-500">Quản lý chuỗi bãi, biểu giá, đóng đột xuất & đối soát.</p>
+      </div>
+      <span class="text-xs font-bold text-indigo-600">Vào cổng Chủ bãi →</span>
+    </a>
+    {% endif %}
+
+    {% if request.user.role == 'ENTERPRISE_ADMIN' or request.user.is_any_admin %}
+    <a href="/enterprise/" class="bg-white p-5 rounded-3xl border border-amber-200 shadow-sm card-hover flex flex-col justify-between gap-4">
+      <div class="space-y-2">
+        <div class="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-sm font-extrabold">DN</div>
+        <h3 class="font-bold text-base text-slate-900">Cổng Doanh nghiệp</h3>
+        <p class="text-xs text-slate-500">Đội xe, hạn mức tháng, duyệt chi & bảng kê.</p>
+      </div>
+      <span class="text-xs font-bold text-amber-600">Vào Doanh nghiệp →</span>
+    </a>
+    {% endif %}
+
+    {% if request.user.is_any_admin %}
+    <a href="/admin-center/" class="bg-white p-5 rounded-3xl border border-purple-200 shadow-sm card-hover flex flex-col justify-between gap-4">
+      <div class="space-y-2">
+        <div class="w-10 h-10 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center text-sm font-extrabold">AD</div>
+        <h3 class="font-bold text-base text-slate-900">Trung tâm Admin</h3>
+        <p class="text-xs text-slate-500">Duyệt bãi, điều tra giao dịch & audit log.</p>
+      </div>
+      <span class="text-xs font-bold text-purple-600">Vào Admin →</span>
+    </a>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+
+{% endblock %}
