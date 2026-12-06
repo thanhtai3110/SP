@@ -11,56 +11,41 @@ from accounts.models import User
 from accounts.services import log_audit, send_notification, user_can_manage_lot
 from bookings.models import Booking
 from lots.models import ParkingLot
+from payments.gateways import build_vietqr_url, build_vnpay_payment_url, verify_momo_signature, verify_vnpay_signature
 from payments.models import PaymentTransaction, RefundRequest, WebhookEvent
 
 
-@api_view(['POST'])
-@permission_classes([AllowAny])
-def api_demo_payment_webhook(request):
-    """
-    Cổng thanh toán thử nghiệm: xử lý giao dịch thất bại, thông báo đến chậm và thông báo lặp (idempotent theo event_id).
-    """
-    event_id = request.data.get('event_id', '').strip()
-    payment_code = request.data.get('payment_code', '').strip()
-    event_type = request.data.get('event_type', 'PAYMENT_SUCCEEDED')
-
-    if not event_id or not payment_code:
-        return Response({'detail': 'Thiếu event_id hoặc payment_code.'}, status=400)
-
+def _process_payment_webhook_event(event_id, payment_code, event_type, gateway_ref='', raw_payload=None):
     payment = get_object_or_404(PaymentTransaction, payment_code=payment_code)
-
     with transaction.atomic():
         existing = WebhookEvent.objects.filter(event_id=event_id).first()
         if existing:
             existing.is_duplicate = True
             existing.save(update_fields=['is_duplicate'])
-            return Response({
+            return {
                 'is_duplicate': True,
                 'payment_status': payment.status,
                 'booking_status': payment.booking.status,
                 'detail': 'Thông báo lặp đã được bỏ qua an toàn.',
-            })
+            }
 
         ev = WebhookEvent.objects.create(
             event_id=event_id,
             payment=payment,
             event_type=event_type,
-            payload=request.data,
+            payload=raw_payload or {},
             processed=True,
         )
-
         booking = payment.booking
         if event_type == 'PAYMENT_SUCCEEDED':
             payment.status = PaymentTransaction.Status.PAID
             payment.paid_amount = booking.final_fee
             payment.remaining_amount = Decimal('0')
-            payment.gateway_ref = request.data.get('gateway_ref', event_id)
+            payment.gateway_ref = gateway_ref or event_id
             payment.save()
-
             if booking.status == Booking.Status.PENDING_PAYMENT:
                 booking.status = Booking.Status.CONFIRMED
                 booking.save(update_fields=['status', 'updated_at'])
-
             if booking.user:
                 send_notification(
                     booking.user,
@@ -79,13 +64,77 @@ def api_demo_payment_webhook(request):
                         "Giao dịch chưa thành công. Vui lòng thử lại hoặc chọn trả tại bãi.",
                         category='BOOKING',
                     )
-
-        return Response({
+        return {
             'is_duplicate': False,
             'event_id': ev.event_id,
             'payment_status': payment.status,
             'booking_status': booking.status,
-        })
+        }
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def api_payment_checkout(request):
+    """Khởi tạo phiên thanh toán thật (VNPay / VietQR) hoặc trả về chế độ Demo nếu chưa cấu hình khóa."""
+    payment = get_object_or_404(PaymentTransaction, payment_code=request.data.get('payment_code'))
+    provider = request.data.get('provider', 'VNPAY').upper()
+    if provider == 'VIETQR':
+        qr_url = build_vietqr_url(payment)
+        return Response({'provider': 'VIETQR', 'configured': bool(qr_url), 'vietqr_url': qr_url})
+
+    return_url = request.build_absolute_uri('/driver/')
+    vnp_url = build_vnpay_payment_url(payment, return_url)
+    return Response({'provider': 'VNPAY', 'configured': bool(vnp_url), 'checkout_url': vnp_url})
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def api_vnpay_ipn(request):
+    """Endpoint IPN chính thức cho VNPay (xác thực chữ ký HMAC-SHA512)."""
+    if not verify_vnpay_signature(request.GET):
+        return Response({'RspCode': '97', 'Message': 'Invalid Signature'}, status=400)
+    txn_ref = request.GET.get('vnp_TxnRef', '')
+    trans_no = request.GET.get('vnp_TransactionNo', txn_ref)
+    resp_code = request.GET.get('vnp_ResponseCode', '99')
+    ev_type = 'PAYMENT_SUCCEEDED' if resp_code == '00' else 'PAYMENT_FAILED'
+    _process_payment_webhook_event(f"VNP-{trans_no}", txn_ref, ev_type, gateway_ref=trans_no, raw_payload=dict(request.GET))
+    return Response({'RspCode': '00', 'Message': 'Confirm Success'})
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def api_momo_ipn(request):
+    """Endpoint IPN chính thức cho MoMo (xác thực chữ ký HMAC-SHA256)."""
+    if not verify_momo_signature(request.data):
+        return Response({'detail': 'Invalid MoMo signature'}, status=400)
+    order_id = request.data.get('orderId', '')
+    trans_id = str(request.data.get('transId', order_id))
+    ev_type = 'PAYMENT_SUCCEEDED' if str(request.data.get('resultCode')) == '0' else 'PAYMENT_FAILED'
+    _process_payment_webhook_event(f"MOMO-{trans_id}", order_id, ev_type, gateway_ref=trans_id, raw_payload=request.data)
+    return Response({'resultCode': 0, 'message': 'OK'})
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def api_demo_payment_webhook(request):
+    """
+    Cổng thanh toán thử nghiệm: xử lý giao dịch thất bại, thông báo đến chậm và thông báo lặp (idempotent theo event_id).
+    """
+    event_id = request.data.get('event_id', '').strip()
+    payment_code = request.data.get('payment_code', '').strip()
+    event_type = request.data.get('event_type', 'PAYMENT_SUCCEEDED')
+
+    if not event_id or not payment_code:
+        return Response({'detail': 'Thiếu event_id hoặc payment_code.'}, status=400)
+
+    result = _process_payment_webhook_event(
+        event_id,
+        payment_code,
+        event_type,
+        gateway_ref=request.data.get('gateway_ref', event_id),
+        raw_payload=request.data,
+    )
+    return Response(result)
 
 
 @api_view(['GET'])

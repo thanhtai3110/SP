@@ -12,6 +12,7 @@ from bookings.models import Booking
 from capacity.services import get_lot_capacity_snapshot
 from lots.models import ParkingLot
 from lots.services import estimate_parking_fee
+from payments.models import PromoCode
 from support.models import SupportTicket, TicketMessage
 
 
@@ -105,24 +106,56 @@ def api_ai_assistant(request):
     start_at = now + timedelta(minutes=15)
     end_at = start_at + timedelta(hours=2)
 
-    # 1. Yêu cầu tạo phiếu hỗ trợ CSKH
-    if any(k in q for k in ['tạo phiếu', 'gặp nhân viên', 'khiếu nại', 'cskh', 'hỗ trợ trực tiếp']):
+    # 1. CSKH tự động trong AI: kiểm tra phiếu hỗ trợ, giải thích hóa đơn, khiếu nại, tạo phiếu
+    if any(k in q for k in ['trạng thái hỗ trợ', 'phiếu hỗ trợ', 'tiến độ hỗ trợ', 'tk']):
         if not request.user.is_authenticated:
             return Response({
-                'reply': 'Để tạo phiếu hỗ trợ gắn với tài khoản của bạn, vui lòng đăng nhập trước tại trang Đăng nhập.',
+                'reply': 'Vui lòng đăng nhập để kiểm tra tiến độ các phiếu CSKH của bạn.',
                 'actions': [{'label': 'Đăng nhập ngay', 'url': '/login/'}],
             })
+        tickets = SupportTicket.objects.filter(user=request.user)[:5]
+        if not tickets:
+            return Response({
+                'reply': 'Bạn chưa có phiếu hỗ trợ nào. Nếu gặp vấn đề về vé hoặc hóa đơn, bạn cứ nhắn trực tiếp tại đây, mình sẽ xử lý ngay!',
+                'actions': [],
+            })
+        lines = [
+            f"• **{t.ticket_code}**: {t.subject} — **{t.get_status_display()}**"
+            + (f" (KQ: {t.resolution_summary})" if t.resolution_summary else "")
+            for t in tickets
+        ]
+        return Response({'reply': "Tiến độ hỗ trợ của bạn:\n" + "\n".join(lines), 'actions': []})
+
+    if any(k in q for k in ['khiếu nại', 'sai tiền', 'sai hóa đơn', 'tạo phiếu', 'gặp nhân viên', 'cskh', 'hỗ trợ trực tiếp']):
+        if not request.user.is_authenticated:
+            return Response({
+                'reply': 'Để kiểm tra hóa đơn và xử lý CSKH gắn với tài khoản của bạn, vui lòng đăng nhập trước nhé.',
+                'actions': [{'label': 'Đăng nhập ngay', 'url': '/login/'}],
+            })
+        latest_b = Booking.objects.filter(user=request.user).select_related('lot').first()
+        invoice_note = ''
+        if latest_b:
+            invoice_note = (
+                f"\n\n**Đối chiếu nhanh đơn gần nhất ({latest_b.booking_code} - {latest_b.lot.name})**:\n"
+                f"• Phí ước tính: {int(latest_b.estimated_fee):,} đ | Giảm giá: -{int(latest_b.discount_amount):,} đ\n"
+                f"• Phụ phí quá giờ: {int(latest_b.overstay_fee):,} đ | **Tổng cuối: {int(latest_b.final_fee):,} đ**"
+            ).replace(',', '.')
+
         ticket = SupportTicket.objects.create(
             ticket_code=f"TK{uuid.uuid4().hex[:6].upper()}",
             user=request.user,
-            subject=f"Hỗ trợ từ AI Chat: {msg[:60]}",
-            category='GENERAL',
-            response_due_at=now + timedelta(hours=4),
+            booking=latest_b,
+            lot=latest_b.lot if latest_b else None,
+            subject=f"CSKH qua AI: {msg[:60]}",
+            category='BILLING' if latest_b else 'GENERAL',
+            status=SupportTicket.Status.IN_PROGRESS,
+            response_due_at=now + timedelta(hours=2),
+            resolution_summary='AI đã tiếp nhận, đối chiếu hóa đơn và chuyển Admin kiểm tra bổ sung nếu cần.',
         )
         TicketMessage.objects.create(ticket=ticket, sender=request.user, message=msg)
         return Response({
-            'reply': f"Mình đã tạo phiếu hỗ trợ mã **{ticket.ticket_code}** cho bạn. Bộ phận CSKH sẽ phản hồi trong vòng 4 giờ và thông báo trực tiếp trên tài khoản của bạn.",
-            'actions': [],
+            'reply': f"Mình đã tiếp nhận yêu cầu CSKH mã **{ticket.ticket_code}** (trạng thái: *Đang xử lý*, hạn phản hồi 2 giờ).{invoice_note}",
+            'actions': [{'label': 'Xem vé & hóa đơn', 'url': '/driver/'}],
         })
 
     # 2. Tra cứu vé của khách
@@ -160,8 +193,56 @@ def api_ai_assistant(request):
         })
     if any(k in q for k in ['vé tháng', 'doanh nghiệp', 'hạn mức']):
         return Response({
-            'reply': 'Parkly hỗ trợ gói **Vé tháng** (bảo đảm chỗ hoặc vào khi còn chỗ) và **Tài khoản Doanh nghiệp** có hạn mức theo xe (VD: 1.000.000 đ/tháng) kèm quy trình duyệt chi vượt hạn mức.',
+            'reply': 'Smart Parking hỗ trợ gói **Vé tháng** (bảo đảm 1 chỗ cố định hoặc vào khi còn chỗ) và **Tài khoản Doanh nghiệp** đặt hạn mức theo xe (VD: 1.000.000 đ/tháng) kèm quy trình duyệt chi khi vượt hạn mức.',
             'actions': [{'label': 'Tìm bãi & Gói tháng', 'url': '/driver/'}],
+        })
+
+    # 3b. Mã ưu đãi & Thanh toán
+    if any(k in q for k in ['ưu đãi', 'khuyến mãi', 'giảm giá', 'promo', 'mã giảm', 'thanh toán', 'trả tiền']):
+        promos = PromoCode.objects.filter(is_active=True, valid_to__gte=now)[:3]
+        promo_txt = (
+            '\n• Mã đang mở: ' + ', '.join([f"**{p.code}** ({p.description})" for p in promos])
+            if promos
+            else ''
+        )
+        return Response({
+            'reply': 'Bạn có thể thanh toán **Trực tuyến**, **Tiền mặt tại bãi** hoặc qua **Ngân sách Doanh nghiệp**. Trước khi xác nhận đặt chỗ luôn hiển thị rõ phí ước tính, giảm giá và phụ phí quá giờ.' + promo_txt,
+            'actions': [{'label': 'Đặt chỗ ngay', 'url': '/driver/'}],
+        })
+
+    # 3c. Hướng dẫn quét QR vào/ra bãi, mất vé, lưu vị trí xe
+    if any(k in q for k in ['qr', 'vào bãi', 'ra bãi', 'mất vé', 'vị trí xe', 'tìm xe']):
+        return Response({
+            'reply': '• **Vào/ra bãi**: Mở mục **Vé của tôi** để lấy mã QR (hoặc đọc mã `PK...` / biển số) cho nhân viên cổng quét. Quét trùng lặp 2 lần sẽ không tạo 2 lượt hay thu tiền 2 lần.\n• **Lưu vị trí xe**: Trong lúc đang gửi, bấm **Lưu vị trí xe** để ghi chú tầng, khu, số ô.\n• **Mất vé**: Liên hệ nhân viên tại cổng để lập biên bản đối chiếu giấy tờ và xử lý ngoại lệ.',
+            'actions': [{'label': 'Mở Vé của tôi', 'url': '/driver/'}],
+        })
+
+    # 3d. Danh sách chờ (Waitlist) khi bãi đầy
+    if any(k in q for k in ['hết chỗ', 'đầy', 'danh sách chờ', 'waitlist']):
+        return Response({
+            'reply': 'Khi bãi đã hết chỗ trong khung giờ bạn chọn, hãy bấm **Vào DS chờ** trong hộp thoại đặt chỗ. Khi có người hủy vé, hệ thống sẽ gửi **lời mời giữ chỗ trong 15 phút** qua thông báo để bạn xác nhận.',
+            'actions': [{'label': 'Tìm bãi trên bản đồ', 'url': '/driver/'}],
+        })
+
+    # 3e. Đóng bãi đột xuất & Đổi bãi
+    if any(k in q for k in ['đóng bãi', 'đột xuất', 'chuyển bãi', 'đổi bãi']):
+        return Response({
+            'reply': 'Nếu bãi gặp sự cố phải đóng đột xuất, Smart Parking sẽ gửi thông báo ngay cho bạn kèm phương án **chuyển sang bãi lân cận** (bạn có quyền xác nhận nếu đổi địa điểm/tăng phí) hoặc **hoàn tiền 100%**.',
+            'actions': [{'label': 'Kiểm tra vé của tôi', 'url': '/driver/'}],
+        })
+
+    # 3f. Hướng dẫn vai trò (Nhân viên, Chủ bãi, Doanh nghiệp, Admin)
+    if any(k in q for k in ['vai trò', 'nhân viên', 'chủ bãi', 'admin', 'cổng']):
+        return Response({
+            'reply': 'Smart Parking có 4 cổng dùng chung dữ liệu:\n• **Tài xế**: Tìm bãi trên bản đồ, đặt chỗ, nhận QR.\n• **Nhân viên cổng**: Xác nhận xe vào/ra, vãng lai, sơ đồ ô đỗ, kết ca.\n• **Chủ bãi**: Quản lý chuỗi bãi, biểu giá, đóng đột xuất & đối soát.\n• **Doanh nghiệp & Admin**: Hạn mức đội xe, duyệt bãi, điều tra giao dịch.',
+            'actions': [{'label': 'Đăng nhập / Đổi vai trò', 'url': '/login/'}],
+        })
+
+    # 3g. Đánh giá & Hóa đơn
+    if any(k in q for k in ['đánh giá', 'review', 'hóa đơn', 'biên nhận']):
+        return Response({
+            'reply': 'Chỉ khách hàng đã **hoàn thành lượt gửi xe** mới có quyền gửi đánh giá bãi, và chủ bãi có thể phản hồi trực tiếp. Hóa đơn chi tiết (phí gốc, giảm giá, phụ phí quá giờ, khoản hoàn) được lưu trong mục **Vé của tôi**.',
+            'actions': [{'label': 'Xem lịch sử vé', 'url': '/driver/'}],
         })
 
     # 4. Tìm bãi thông minh theo từ khóa tỉnh thành / điểm đến / tiện ích

@@ -3,10 +3,21 @@ from accounts.models import User
 
 
 def home_page(request):
+    if request.user.is_authenticated:
+        if request.user.role == User.Role.STAFF:
+            return redirect('/gate/')
+        if request.user.role == User.Role.PARTNER:
+            return redirect('/partner/')
+        if request.user.role == User.Role.ENTERPRISE_ADMIN:
+            return redirect('/enterprise/')
+        if request.user.is_any_admin:
+            return redirect('/admin-center/')
     return render(request, 'portals/home.html')
 
 
 def driver_portal(request):
+    if request.user.is_authenticated and request.user.role != User.Role.DRIVER:
+        return _deny(request, 'Tài xế / Người gửi xe')
     return render(request, 'portals/driver.html')
 
 

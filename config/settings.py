@@ -117,7 +117,38 @@ REST_FRAMEWORK = {
     ],
 }
 
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+EMAIL_HOST = os.getenv('EMAIL_HOST', '')
+if EMAIL_HOST:
+    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+    EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
+    EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
+    EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+    EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True').lower() in ('1', 'true', 'yes')
+    DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'noreply@smartparking.vn')
+else:
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+    DEFAULT_FROM_EMAIL = 'noreply@smartparking.vn'
+
+# Bảo mật HTTPS khi chạy Production (DJANGO_DEBUG=False)
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+SECURE_SSL_REDIRECT = os.getenv('SECURE_SSL_REDIRECT', 'False').lower() in ('1', 'true', 'yes')
+SECURE_HSTS_SECONDS = 31536000 if not DEBUG else 0
+
+# Cổng thanh toán thật (VNPay / MoMo / VietQR) & Phần cứng thiết bị
+VNPAY_TMN_CODE = os.getenv('VNPAY_TMN_CODE', '')
+VNPAY_HASH_SECRET = os.getenv('VNPAY_HASH_SECRET', '')
+VNPAY_URL = os.getenv('VNPAY_URL', 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html')
+MOMO_PARTNER_CODE = os.getenv('MOMO_PARTNER_CODE', '')
+MOMO_ACCESS_KEY = os.getenv('MOMO_ACCESS_KEY', '')
+MOMO_SECRET_KEY = os.getenv('MOMO_SECRET_KEY', '')
+VIETQR_BANK_ID = os.getenv('VIETQR_BANK_ID', '970422')  # MB Bank mặc định
+VIETQR_ACCOUNT_NO = os.getenv('VIETQR_ACCOUNT_NO', '')
+VIETQR_ACCOUNT_NAME = os.getenv('VIETQR_ACCOUNT_NAME', 'SMART PARKING')
+SMS_WEBHOOK_URL = os.getenv('SMS_WEBHOOK_URL', '')
+SMS_API_KEY = os.getenv('SMS_API_KEY', '')
+DEVICE_WEBHOOK_API_KEY = os.getenv('DEVICE_WEBHOOK_API_KEY', 'smart-parking-device-key-2026')
 
 GOOGLE_MAPS_API_KEY = os.getenv('GOOGLE_MAPS_API_KEY', '')
 DEMO_PAYMENT_SECRET = os.getenv('DEMO_PAYMENT_SECRET', 'parkly-demo-webhook-secret')

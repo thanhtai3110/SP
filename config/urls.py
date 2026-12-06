@@ -46,6 +46,7 @@ urlpatterns = [
     path('api/partner/lots/<int:pk>/pricing/', lot_views.api_partner_pricing),
     path('api/partner/lots/<int:pk>/toggle-accepting/', lot_views.api_partner_toggle_accepting),
     path('api/partner/lots/<int:pk>/emergency-close/', lot_views.api_partner_emergency_close),
+    path('api/partner/lots/<int:pk>/staff/', lot_views.api_partner_lot_staff),
 
     # Bookings, Waitlist & Monthly
     path('api/bookings/quote/', bk_views.api_booking_quote),
@@ -62,6 +63,7 @@ urlpatterns = [
 
     # Gate & Sessions Operations
     path('api/gate/lots/', ops_views.api_gate_assigned_lots),
+    path('api/gate/lots/<int:lot_id>/queue/', ops_views.api_gate_queue),
     path('api/gate/entry/', ops_views.api_gate_entry),
     path('api/gate/exit/', ops_views.api_gate_exit),
     path('api/gate/walkin/', ops_views.api_gate_walkin),
@@ -70,7 +72,10 @@ urlpatterns = [
     path('api/gate/shifts/handover/', ops_views.api_gate_shift_handover),
     path('api/gate/exceptions/', ops_views.api_gate_exception),
 
-    # Payments & Reconciliation
+    # Payments & Reconciliation (Demo + Production VNPay/MoMo/VietQR)
+    path('api/payments/checkout/', pay_views.api_payment_checkout),
+    path('api/payments/vnpay/ipn/', pay_views.api_vnpay_ipn),
+    path('api/payments/momo/ipn/', pay_views.api_momo_ipn),
     path('api/payments/demo-webhook/', pay_views.api_demo_payment_webhook),
     path('api/payments/reconciliation/', pay_views.api_reconciliation),
     path('api/payments/refunds/', pay_views.api_refund_requests),
@@ -80,10 +85,12 @@ urlpatterns = [
     path('api/enterprise/approvals/', ent_views.api_enterprise_request_approval),
     path('api/enterprise/approvals/<int:pk>/review/', ent_views.api_enterprise_review_approval),
     path('api/enterprise/members/<int:member_id>/remove/', ent_views.api_enterprise_remove_driver),
+    path('api/enterprise/vehicles/', ent_views.api_enterprise_add_vehicle),
 
-    # Devices Simulator
+    # Devices Simulator & Hardware Webhook
     path('api/devices/', dev_views.api_devices_list),
     path('api/devices/simulate/', dev_views.api_device_simulate),
+    path('api/devices/webhook/', dev_views.api_device_hardware_webhook),
     path('api/devices/discrepancies/<int:pk>/resolve/', dev_views.api_resolve_discrepancy),
 
     # Support & AI Assistant

@@ -1,8 +1,30 @@
+import json
+import urllib.request
 from django.core.mail import send_mail
 from django.conf import settings
 from accounts.models import Notification, User
 from admin_center.models import AuditLog
 from lots.models import LotStaffAssignment
+
+
+def send_sms_notification(phone, message):
+    """Gửi SMS / Zalo ZNS qua webhook khi đã cấu hình SMS_WEBHOOK_URL."""
+    if not phone or not getattr(settings, 'SMS_WEBHOOK_URL', ''):
+        return False
+    try:
+        req = urllib.request.Request(
+            settings.SMS_WEBHOOK_URL,
+            data=json.dumps({'phone': phone, 'message': message}).encode('utf-8'),
+            headers={
+                'Content-Type': 'application/json',
+                'Authorization': f"Bearer {getattr(settings, 'SMS_API_KEY', '')}",
+            },
+            method='POST',
+        )
+        with urllib.request.urlopen(req, timeout=4):
+            return True
+    except Exception:
+        return False
 
 
 def send_notification(user, title, message, category='SYSTEM', link_url=''):
@@ -12,15 +34,18 @@ def send_notification(user, title, message, category='SYSTEM', link_url=''):
     if user.notify_email and user.email:
         try:
             send_mail(
-                subject=f"[Parkly] {title}",
+                subject=f"[Smart Parking] {title}",
                 message=message,
-                from_email='noreply@parkly.vn',
+                from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@smartparking.vn'),
                 recipient_list=[user.email],
                 fail_silently=True,
             )
             email_sent = True
         except Exception:
             email_sent = False
+
+    if user.phone:
+        send_sms_notification(user.phone, f"[Smart Parking] {title}: {message}")
 
     if user.notify_in_app:
         return Notification.objects.create(

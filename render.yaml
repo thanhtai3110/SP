@@ -1,3 +1,7 @@
+databases:
+  - name: smart-parking-db
+    plan: free
+
 services:
   - type: web
     name: smart-parking
@@ -5,9 +9,15 @@ services:
     buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
     startCommand: python manage.py migrate && python manage.py seed_parkly && gunicorn config.wsgi --bind 0.0.0.0:$PORT
     envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: smart-parking-db
+          property: connectionString
       - key: DJANGO_DEBUG
         value: "False"
       - key: DJANGO_ALLOWED_HOSTS
         value: "*"
+      - key: SECURE_SSL_REDIRECT
+        value: "True"
       - key: DJANGO_SECRET_KEY
         generateValue: true

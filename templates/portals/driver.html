@@ -217,6 +217,31 @@ let lExtraLayer = null;
 let lBaseLayer = null;
 let isSatellite = false;
 
+async function locateUserAndSearch(centerOnUser = true) {
+  if (!navigator.geolocation) {
+    showToast('Trình duyệt không hỗ trợ định vị. Hãy nhập địa chỉ.', true);
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
+      showToast('Đã định vị vị trí hiện tại của bạn!');
+      searchLots().then(() => {
+        if (centerOnUser && lMap) {
+          lMap.flyTo([userCoords.lat, userCoords.lng], 15, { duration: 0.6 });
+        } else if (centerOnUser && gMap) {
+          gMap.panTo({ lat: userCoords.lat, lng: userCoords.lng });
+          gMap.setZoom(15);
+        }
+      });
+    },
+    () => {
+      showToast('Chưa lấy được vị trí GPS. Bạn vẫn có thể tìm theo tỉnh/địa chỉ.', true);
+    },
+    { enableHighAccuracy: true, timeout: 8000 }
+  );
+}
+
 (function initDefaults() {
   const qs = new URLSearchParams(window.location.search);
   if (qs.get('province')) document.getElementById('f-province').value = qs.get('province');
@@ -235,31 +260,26 @@ let isSatellite = false;
     document.getElementById(id).addEventListener('change', searchLots);
   }
 
-  // Chỉ xin quyền vị trí hiện tại cho Tài xế (DRIVER) hoặc Khách chưa đăng nhập (GUEST)
+  // Chỉ xin quyền & hiển thị vị trí hiện tại cho Tài xế (DRIVER) hoặc Khách (GUEST)
   const currentRole = "{{ CURRENT_USER_ROLE|default:'GUEST' }}";
   const isDriverOrGuest = (currentRole === 'DRIVER' || currentRole === 'GUEST');
   if (isDriverOrGuest && !qs.get('province') && !qs.get('q') && navigator.geolocation) {
     searchLots();
-    uiConfirm(
-      'Cho phép truy cập vị trí hiện tại?',
-      'Smart Parking muốn sử dụng vị trí của bạn để tìm các bãi đỗ xe gần nhất. Nếu từ chối, bạn vẫn có thể tìm theo tỉnh/địa chỉ.'
-    ).then(allowed => {
-      if (!allowed) {
-        showToast('Bạn đã từ chối chia sẻ vị trí. Hãy chọn tỉnh/thành hoặc nhập địa chỉ để tìm bãi.');
-        return;
-      }
-      navigator.geolocation.getCurrentPosition(
-        pos => {
-          userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-          showToast('Đã định vị vị trí hiện tại của bạn!');
-          searchLots();
-        },
-        () => {
-          showToast('Trình duyệt chưa cấp quyền vị trí — đang hiển thị khu vực mặc định.');
-        },
-        { timeout: 6000 }
-      );
-    });
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: 'geolocation' }).then(perm => {
+        if (perm.state === 'granted') {
+          locateUserAndSearch(true);
+        } else if (perm.state === 'prompt') {
+          uiConfirm(
+            'Cho phép truy cập vị trí hiện tại?',
+            'Smart Parking muốn sử dụng vị trí của bạn để hiện ngay chỗ bạn đang đứng và các bãi đỗ xe gần nhất.'
+          ).then(allowed => {
+            if (allowed) locateUserAndSearch(true);
+            else showToast('Bạn đã từ chối chia sẻ vị trí. Hãy chọn tỉnh/thành hoặc nhập địa chỉ.');
+          });
+        }
+      }).catch(() => {});
+    }
   } else {
     searchLots();
   }
@@ -280,18 +300,7 @@ function switchDriverTab(tab) {
 }
 
 function useCurrentLocation() {
-  if (!navigator.geolocation) {
-    showToast('Trình duyệt không hỗ trợ định vị. Hãy nhập địa chỉ.', true);
-    return;
-  }
-  navigator.geolocation.getCurrentPosition(
-    pos => {
-      userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-      showToast('Đã lấy vị trí hiện tại');
-      searchLots();
-    },
-    () => showToast('Bạn đã từ chối quyền vị trí. Vẫn có thể tìm theo tỉnh/địa chỉ.', true)
-  );
+  locateUserAndSearch(true);
 }
 
 async function searchLots() {
@@ -375,12 +384,27 @@ function renderMap(dest, lots) {
     lCluster.clearLayers();
     lExtraLayer.clearLayers();
 
-    const destIcon = L.divIcon({
-      className: 'custom-pin',
-      html: `<div style="background:#ef4444;color:#fff;width:28px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)">Đ</div>`,
-      iconSize: [28, 28], iconAnchor: [14, 14]
-    });
-    L.marker([dest.lat, dest.lng], { icon: destIcon }).bindPopup('<strong>Điểm đến</strong>').addTo(lExtraLayer);
+    if (userCoords) {
+      const gpsIcon = L.divIcon({
+        className: 'custom-pin',
+        html: `<div style="position:relative;width:22px;height:22px;display:flex;align-items:center;justify-content:center">
+          <span style="position:absolute;width:36px;height:36px;border-radius:999px;background:rgba(37,99,235,0.22);border:1px solid rgba(37,99,235,0.45)"></span>
+          <span style="width:14px;height:14px;border-radius:999px;background:#2563eb;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35)"></span>
+        </div>`,
+        iconSize: [22, 22], iconAnchor: [11, 11]
+      });
+      L.marker([userCoords.lat, userCoords.lng], { icon: gpsIcon })
+        .bindPopup('<strong>📍 Vị trí hiện tại của bạn</strong>')
+        .addTo(lExtraLayer)
+        .openPopup();
+    } else {
+      const destIcon = L.divIcon({
+        className: 'custom-pin',
+        html: `<div style="background:#ef4444;color:#fff;width:28px;height:28px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)">Đ</div>`,
+        iconSize: [28, 28], iconAnchor: [14, 14]
+      });
+      L.marker([dest.lat, dest.lng], { icon: destIcon }).bindPopup('<strong>Điểm đến</strong>').addTo(lExtraLayer);
+    }
 
     const bounds = [[dest.lat, dest.lng]];
     lots.forEach(l => {

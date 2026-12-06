@@ -55,6 +55,29 @@
     <div id="inv-results" class="space-y-3 text-xs"></div>
   </div>
 
+  <!-- Phiếu Hỗ trợ CSKH & Duyệt Hoàn tiền -->
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-3">
+      <h2 class="font-bold text-sm">Chăm sóc khách hàng (Phiếu hỗ trợ)</h2>
+      <div id="admin-tickets-list" class="space-y-2 text-xs">Đang tải...</div>
+    </div>
+    <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-3">
+      <h2 class="font-bold text-sm">Yêu cầu hoàn tiền chờ duyệt</h2>
+      <div id="admin-refunds-list" class="space-y-2 text-xs">Đang tải...</div>
+    </div>
+  </div>
+
+  <!-- Cấu hình nền tảng -->
+  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-3">
+    <h2 class="font-bold text-sm">Cấu hình nền tảng toàn hệ thống</h2>
+    <div class="grid sm:grid-cols-4 gap-2.5 text-xs">
+      <input id="cfg-fee" type="number" step="0.01" placeholder="Phí sàn (VD: 0.10)" class="px-3 py-2 border rounded-xl" />
+      <input id="cfg-hold" type="number" placeholder="Phút giữ chỗ (VD: 15)" class="px-3 py-2 border rounded-xl" />
+      <input id="cfg-policy" type="text" placeholder="Chính sách chung" class="px-3 py-2 border rounded-xl" />
+      <button onclick="savePlatformConfig()" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold">Lưu cấu hình</button>
+    </div>
+  </div>
+
   <!-- Nhật ký kiểm toán -->
   <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-2">
     <h2 class="font-bold text-sm">Nhật ký kiểm toán hệ thống (Audit Log)</h2>
@@ -117,9 +140,68 @@ async function loadAdmin() {
     if (document.getElementById('admin-users-table')) {
       await loadAdminUsers();
     }
+    await loadAdminOpsExtras();
   } catch (err) {
     showToast(err.message, true);
   }
+}
+
+async function loadAdminOpsExtras() {
+  const [tickets, refunds, cfg] = await Promise.all([
+    apiFetch('/api/support/tickets/'),
+    apiFetch('/api/payments/refunds/'),
+    apiFetch('/api/admin/config/'),
+  ]);
+  document.getElementById('admin-tickets-list').innerHTML = tickets.length
+    ? tickets.map(t => `<div class="p-2.5 border rounded-xl flex justify-between items-center gap-2">
+        <div><strong>${t.ticket_code}</strong> • ${t.subject} <span class="text-slate-500">(${t.status_display})</span></div>
+        ${t.status !== 'RESOLVED' ? `<button onclick="resolveTicket(${t.id})" class="px-2.5 py-1 bg-emerald-600 text-white rounded-lg font-bold">Xử lý xong</button>` : ''}
+      </div>`).join('')
+    : '<p class="text-slate-500">Chưa có phiếu hỗ trợ nào.</p>';
+
+  document.getElementById('admin-refunds-list').innerHTML = refunds.length
+    ? refunds.map(r => `<div class="p-2.5 border rounded-xl flex justify-between items-center gap-2">
+        <div><strong>${r.booking_code}</strong> • ${formatVND(r.amount)} (${r.status_display})</div>
+        ${r.status === 'PROCESSING' ? `<button onclick="approveRefund(${r.id})" class="px-2.5 py-1 bg-blue-600 text-white rounded-lg font-bold">Duyệt hoàn</button>` : ''}
+      </div>`).join('')
+    : '<p class="text-slate-500">Không có yêu cầu hoàn tiền.</p>';
+
+  document.getElementById('cfg-fee').value = cfg.platform_fee_rate ?? 0.10;
+  document.getElementById('cfg-hold').value = cfg.default_grace_hold_minutes ?? 15;
+  document.getElementById('cfg-policy').value = cfg.general_policy ?? '';
+}
+
+async function resolveTicket(id) {
+  const summary = await uiPrompt('Giải quyết phiếu hỗ trợ', 'Nhập kết quả xử lý gửi khách hàng');
+  if (!summary) return;
+  try {
+    await apiFetch(`/api/support/tickets/${id}/update/`, { method: 'POST', body: JSON.stringify({ status: 'RESOLVED', resolution_summary: summary }) });
+    showToast('Đã cập nhật phiếu hỗ trợ!');
+    loadAdminOpsExtras();
+  } catch (err) { showToast(err.message, true); }
+}
+
+async function approveRefund(refundId) {
+  try {
+    await apiFetch('/api/payments/refunds/', { method: 'POST', body: JSON.stringify({ refund_id: refundId }) });
+    showToast('Đã duyệt hoàn tiền thành công!');
+    loadAdminOpsExtras();
+  } catch (err) { showToast(err.message, true); }
+}
+
+async function savePlatformConfig() {
+  try {
+    await apiFetch('/api/admin/config/', {
+      method: 'POST',
+      body: JSON.stringify({
+        platform_fee_rate: document.getElementById('cfg-fee').value,
+        default_grace_hold_minutes: document.getElementById('cfg-hold').value,
+        general_policy: document.getElementById('cfg-policy').value,
+      }),
+    });
+    showToast('Đã lưu cấu hình nền tảng!');
+    loadAdmin();
+  } catch (err) { showToast(err.message, true); }
 }
 
 async function loadAdminUsers() {

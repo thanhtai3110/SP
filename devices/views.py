@@ -1,7 +1,9 @@
+import hmac
+from django.conf import settings
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from accounts.services import log_audit, user_can_operate_lot
@@ -124,3 +126,59 @@ def api_resolve_discrepancy(request, pk):
     alert.save()
     log_audit(request.user, f'RESOLVE_DISCREPANCY_{action}', 'DiscrepancyAlert', alert.id, reason)
     return Response({'status': alert.status})
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def api_device_hardware_webhook(request):
+    """
+    Endpoint cho phần cứng thật (Camera đọc biển số LPR, cảm biến ô đỗ, barrier) gửi sự kiện về máy chủ.
+    Xác thực qua header `X-Device-API-Key`.
+    """
+    api_key = request.headers.get('X-Device-API-Key', '')
+    expected = getattr(settings, 'DEVICE_WEBHOOK_API_KEY', '')
+    if not expected or not hmac.compare_digest(api_key, expected):
+        return Response({'detail': 'X-Device-API-Key không hợp lệ.'}, status=401)
+
+    device = get_object_or_404(Device, device_code=request.data.get('device_code', '').strip())
+    event_type = request.data.get('event_type', 'HEARTBEAT').upper()
+    detected_plate = request.data.get('detected_plate', '').strip().upper()
+
+    device.status = Device.Status.OFFLINE if event_type == 'OFFLINE' else Device.Status.ONLINE
+    device.save()
+
+    ev = DeviceEvent.objects.create(
+        device=device,
+        lot=device.lot,
+        event_type=event_type,
+        detected_plate=detected_plate,
+        payload=request.data,
+    )
+
+    alert = None
+    if event_type == 'SENSOR_OCCUPIED' and device.linked_spot and device.linked_spot.status == 'AVAILABLE':
+        alert = DiscrepancyAlert.objects.create(
+            lot=device.lot,
+            device=device,
+            alert_type='SENSOR_MISMATCH',
+            message=f"Cảm biến thật ô {device.linked_spot.spot_code} báo có xe nhưng chưa có vé.",
+        )
+    elif event_type in {'LPR_ENTRY', 'LPR_EXIT'} and detected_plate:
+        active_booking = Booking.objects.filter(
+            lot=device.lot,
+            plate_number=detected_plate,
+            status__in=[Booking.Status.CONFIRMED, Booking.Status.ACTIVE],
+        ).first()
+        if not active_booking:
+            alert = DiscrepancyAlert.objects.create(
+                lot=device.lot,
+                device=device,
+                alert_type='PLATE_MISMATCH',
+                message=f"Camera LPR thật đọc biển {detected_plate} chưa khớp vé đặt trước tại {device.lot.name}.",
+            )
+
+    return Response({
+        'event_id': ev.id,
+        'device_status': device.status,
+        'alert_created': alert.id if alert else None,
+    })

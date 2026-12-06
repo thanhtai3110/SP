@@ -175,3 +175,26 @@ def api_enterprise_remove_driver(request, member_id):
     OrgVehicle.objects.filter(organization=org, assigned_driver=member.user).update(assigned_driver=None)
     log_audit(request.user, 'REMOVE_ORG_DRIVER', 'OrgMember', member.id, 'Thu hồi quyền sử dụng ngân sách, giữ lịch sử giao dịch')
     return Response({'detail': 'Đã thu hồi quyền sử dụng ngân sách cho lần đặt tiếp theo.'})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def api_enterprise_add_vehicle(request):
+    org, is_approver = _get_user_org(request.user)
+    if not org or not is_approver:
+        return Response({'detail': 'Chỉ quản trị viên doanh nghiệp mới được thêm xe.'}, status=403)
+    plate = request.data.get('plate_number', '').strip().upper()
+    if not plate:
+        return Response({'detail': 'Vui lòng nhập biển số xe.'}, status=400)
+    driver_username = request.data.get('driver_username', '').strip()
+    driver = User.objects.filter(username=driver_username).first() if driver_username else None
+    dept = Department.objects.filter(organization=org).first()
+    v = OrgVehicle.objects.create(
+        organization=org,
+        department=dept,
+        assigned_driver=driver,
+        plate_number=plate,
+        vehicle_type=request.data.get('vehicle_type', 'CAR_4'),
+        monthly_limit=Decimal(str(request.data.get('monthly_limit', org.default_monthly_limit_per_vehicle))),
+    )
+    return Response({'id': v.id, 'plate_number': v.plate_number}, status=201)

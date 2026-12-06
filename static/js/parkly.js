@@ -48,13 +48,40 @@ function formatDateTimeVN(isoStr) {
 function showToast(msg, isError = false) {
   const el = document.getElementById('parkly-toast');
   if (!el) return;
-  el.textContent = msg;
-  el.className = `fixed bottom-5 right-5 z-50 px-5 py-3.5 rounded-2xl shadow-xl text-sm font-semibold text-white transition-all flex items-center gap-2 ${
-    isError ? 'bg-rose-600' : 'bg-emerald-600'
-  }`;
+  const icon = isError
+    ? '<span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:999px;background:rgba(255,255,255,0.22);font-weight:800;flex-shrink:0;">✕</span>'
+    : '<span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:999px;background:rgba(255,255,255,0.22);font-weight:800;flex-shrink:0;">✓</span>';
+  el.innerHTML = `${icon}<span>${String(msg).replace(/</g, '&lt;')}</span>`;
+  el.style.cssText = `
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 9999;
+    max-width: 440px;
+    width: 90vw;
+    padding: 16px 24px;
+    border-radius: 18px;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    text-align: center;
+    cursor: pointer;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.38);
+    background: ${isError ? '#e11d48' : '#059669'};
+    border: 3px solid ${isError ? '#fda4af' : '#6ee7b7'};
+  `;
   el.classList.remove('hidden');
+  el.onclick = () => { el.style.display = 'none'; el.classList.add('hidden'); };
   clearTimeout(window.__parklyToastTimer);
-  window.__parklyToastTimer = setTimeout(() => el.classList.add('hidden'), 4000);
+  window.__parklyToastTimer = setTimeout(() => {
+    el.style.display = 'none';
+    el.classList.add('hidden');
+  }, 3200);
 }
 
 function uiPrompt(title, placeholder = '', defaultValue = '') {

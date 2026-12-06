@@ -111,7 +111,7 @@
       <button onclick="quickLogin('admin_sys','/admin-center/')" class="w-full text-left p-3.5 rounded-2xl border border-slate-200 hover:border-purple-500 hover:bg-purple-50/70 flex justify-between items-center transition">
         <div>
           <div class="font-bold text-slate-900 text-sm">🛡 Admin hệ thống — <span class="text-purple-700">admin_sys</span></div>
-          <div class="text-xs text-slate-500 mt-0.5">Duyệt bãi, điều tra giao dịch & audit</div>
+          <div class="text-xs text-slate-500 mt-0.5">Quản lý tài khoản, duyệt bãi, điều tra & audit</div>
         </div>
         <span class="text-xs text-purple-600 font-extrabold">Vào ngay →</span>
       </button>
@@ -146,10 +146,21 @@ if (new URLSearchParams(window.location.search).get('tab') === 'register') {
   switchAuthTab('register');
 }
 
+const ROLE_HOME = {
+  DRIVER: '/driver/',
+  STAFF: '/gate/',
+  PARTNER: '/partner/',
+  ENTERPRISE_ADMIN: '/enterprise/',
+  ADMIN_SYS: '/admin-center/',
+  ADMIN_REGIONAL: '/admin-center/',
+  ADMIN_FINANCE: '/admin-center/',
+  ADMIN_CS: '/admin-center/',
+};
+
 document.getElementById('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
-    await apiFetch('/api/auth/login/', {
+    const res = await apiFetch('/api/auth/login/', {
       method: 'POST',
       body: JSON.stringify({
         username: document.getElementById('login-username').value,
@@ -158,7 +169,7 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     });
     showToast('Đăng nhập thành công!');
     setTimeout(() => {
-      window.location.href = new URLSearchParams(window.location.search).get('next') || '/';
+      window.location.href = new URLSearchParams(window.location.search).get('next') || ROLE_HOME[res.role] || '/';
     }, 550);
   } catch (err) {
     showToast(err.message || 'Đăng nhập thất bại.', true);

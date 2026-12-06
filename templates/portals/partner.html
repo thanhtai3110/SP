@@ -72,8 +72,10 @@ async function loadPartner() {
           <div><div class="text-slate-500">Doanh thu</div><strong>${formatVND(l.total_revenue)}</strong></div>
         </div>
         <div class="flex flex-wrap gap-2 pt-1 text-xs">
+          <button onclick="updateLotPricing(${l.id}, '${l.name}')" class="px-3 py-1.5 bg-blue-50 text-blue-700 border border-blue-200 rounded-xl font-semibold">💲 Cập nhật giá</button>
+          <button onclick="assignLotStaff(${l.id}, '${l.name}')" class="px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl font-semibold">👷 Phân công NV</button>
           <button onclick="toggleAccepting(${l.id})" class="px-3 py-1.5 border rounded-xl">${l.is_accepting_bookings ? '⏸ Dừng nhận đơn mới' : '▶ Mở lại nhận đơn'}</button>
-          <button onclick="emergencyClose(${l.id})" class="px-3 py-1.5 border border-red-200 text-red-600 rounded-xl">🚨 Đóng bãi đột xuất</button>
+          <button onclick="emergencyClose(${l.id})" class="px-3 py-1.5 border border-rose-200 text-rose-600 rounded-xl">🚨 Đóng bãi đột xuất</button>
         </div>
       </div>`).join('');
 
@@ -113,6 +115,32 @@ async function toggleAccepting(id) {
   await apiFetch(`/api/partner/lots/${id}/toggle-accepting/`, { method: 'POST' });
   showToast('Đã cập nhật trạng thái nhận đơn.');
   loadPartner();
+}
+
+async function updateLotPricing(id, name) {
+  const firstFee = await uiPrompt(`Cập nhật giá giờ đầu (${name})`, 'Nhập giá VNĐ (VD: 30000)', '25000');
+  if (!firstFee) return;
+  const nextFee = await uiPrompt(`Cập nhật giá giờ tiếp theo (${name})`, 'Nhập giá VNĐ (VD: 15000)', '15000');
+  if (!nextFee) return;
+  try {
+    const res = await apiFetch(`/api/partner/lots/${id}/pricing/`, {
+      method: 'POST',
+      body: JSON.stringify({ vehicle_type: 'CAR_4', first_hour_fee: firstFee, next_hour_fee: nextFee }),
+    });
+    showToast(`Đã tạo biểu giá phiên bản v${res.version_number} cho ${name}!`);
+  } catch (err) { showToast(err.message, true); }
+}
+
+async function assignLotStaff(id, name) {
+  const username = await uiPrompt(`Phân công nhân viên cho ${name}`, 'Nhập tên đăng nhập nhân viên (VD: staff_hcm)', 'staff_hcm');
+  if (!username) return;
+  try {
+    await apiFetch(`/api/partner/lots/${id}/staff/`, {
+      method: 'POST',
+      body: JSON.stringify({ username, staff_role: 'GATE', shift_name: 'Ca sáng (06:00 - 14:00)' }),
+    });
+    showToast(`Đã phân công ${username} vào bãi ${name}!`);
+  } catch (err) { showToast(err.message, true); }
 }
 
 async function emergencyClose(id) {

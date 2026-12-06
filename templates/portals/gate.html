@@ -10,6 +10,13 @@
     <select id="gate-lot-select" onchange="loadGateData()" class="px-3 py-2 border rounded-xl text-sm font-medium"></select>
   </div>
 
+  <div class="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl text-xs text-emerald-900 space-y-1">
+    <div class="font-bold text-sm">Hướng dẫn thao tác cho nhân viên cổng:</div>
+    <div>1. Chọn đúng <strong>bãi xe được phân công</strong> ở góc trên bên phải.</div>
+    <div>2. Nhập <strong>Mã vé (PK...)</strong>, <strong>Biển số xe</strong> hoặc bấm nút <strong>Chọn</strong> ở danh sách xe bên dưới.</div>
+    <div>3. Bấm <strong>⬇ XE VÀO</strong> khi xe đến cổng hoặc <strong>⬆ XE RA</strong> khi xe rời bãi (hoặc bấm <strong>+ Khách vãng lai</strong> nếu khách chưa đặt trước).</div>
+  </div>
+
   <!-- 2 Tác vụ chính: Xe vào & Xe ra -->
   <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-3">
     <input id="gate-code-input" type="text" placeholder="Quét QR, nhập mã vé (PK...) hoặc biển số xe..." class="w-full px-4 py-3 border-2 border-blue-200 rounded-xl text-base font-semibold" />
@@ -19,10 +26,26 @@
     </div>
     <div class="flex flex-wrap gap-2 pt-1 text-xs">
       <button onclick="gateWalkin()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl font-semibold">+ Khách vãng lai</button>
-      <button onclick="gateException()" class="px-3 py-2 bg-amber-50 text-amber-800 border border-amber-200 rounded-xl font-semibold">⚠ Báo ngoại lệ / Mất vé</button>
-      <button onclick="shiftHandover()" class="px-3 py-2 bg-purple-50 text-purple-800 border border-purple-200 rounded-xl font-semibold">📋 Kết ca & Bàn giao</button>
+      <select id="exc-type" class="px-2.5 py-2 bg-amber-50 border border-amber-200 rounded-xl font-semibold text-amber-900">
+        <option value="LOST_TICKET">Mất vé</option>
+        <option value="WRONG_PLATE">Sai biển số</option>
+        <option value="OVERSTAY">Xe ở lại quá giờ</option>
+        <option value="GATE_CLOSED">Cổng tạm đóng</option>
+        <option value="FEE_ADJUSTMENT">Điều chỉnh tiền</option>
+      </select>
+      <button onclick="gateException()" class="px-3 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl font-semibold">⚠ Ghi nhận ngoại lệ</button>
+      <button onclick="shiftHandover()" class="px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-semibold">📋 Kết ca & Bàn giao</button>
     </div>
     <div id="gate-result-box" class="hidden p-3 rounded-xl text-sm"></div>
+  </div>
+
+  <!-- Danh sách xe sắp đến & đang trong bãi (1-click chọn mã) -->
+  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-3">
+    <div class="flex justify-between items-center">
+      <h2 class="font-bold text-sm">Xe sắp đến & Đang gửi trong bãi</h2>
+      <button onclick="loadGateData()" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-semibold">↻ Làm mới</button>
+    </div>
+    <div id="gate-queue-list" class="space-y-2 text-xs">Đang tải...</div>
   </div>
 
   <!-- Sơ đồ ô đỗ -->
@@ -60,10 +83,29 @@ async function initGate() {
 async function loadGateData() {
   const lotId = document.getElementById('gate-lot-select').value;
   if (!lotId) return;
-  const [spots, devData] = await Promise.all([
+  const [spots, devData, queue] = await Promise.all([
     apiFetch(`/api/gate/lots/${lotId}/spots/`),
     apiFetch(`/api/devices/?lot_id=${lotId}`),
+    apiFetch(`/api/gate/lots/${lotId}/queue/`),
   ]);
+  document.getElementById('gate-queue-list').innerHTML = queue.length
+    ? queue.map(q => `
+      <div class="p-2.5 border rounded-xl flex flex-wrap justify-between items-center gap-2 bg-slate-50/70">
+        <div>
+          <strong class="text-slate-900">${q.booking_code}</strong> • <strong>${q.plate_number}</strong>
+          <span class="ml-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${q.status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'}">${q.status_display}</span>
+          <span class="text-slate-500 ml-1">(${q.booking_type_display} • Ô ${q.spot})</span>
+        </div>
+        <div class="flex gap-1.5">
+          <button onclick="pickGateCode('${q.booking_code}')" class="px-2.5 py-1 bg-white border border-slate-200 rounded-lg font-semibold hover:bg-blue-50">Chọn mã</button>
+          <button onclick="moveSpotPrompt(${q.id})" class="px-2.5 py-1 bg-white border border-slate-200 rounded-lg font-semibold hover:bg-amber-50">Chuyển ô</button>
+          ${q.status !== 'ACTIVE'
+            ? `<button onclick="quickGateAction('${q.booking_code}', 'entry')" class="px-2.5 py-1 bg-emerald-600 text-white rounded-lg font-bold">Xe vào</button>`
+            : `<button onclick="quickGateAction('${q.booking_code}', 'exit')" class="px-2.5 py-1 bg-blue-600 text-white rounded-lg font-bold">Xe ra</button>`}
+        </div>
+      </div>`).join('')
+    : '<p class="text-slate-500">Chưa có xe đặt trước hoặc đang gửi tại bãi này. Hãy bấm "+ Khách vãng lai" để tạo lượt mới.</p>';
+  window._currentLotSpots = spots;
   const colorMap = {
     AVAILABLE: 'bg-emerald-50 border-emerald-300 text-emerald-800',
     RESERVED: 'bg-amber-50 border-amber-300 text-amber-800',
@@ -94,6 +136,16 @@ async function loadGateData() {
     </div>`).join('');
 }
 
+function pickGateCode(code) {
+  document.getElementById('gate-code-input').value = code;
+  showToast(`Đã chọn mã ${code}`);
+}
+
+async function quickGateAction(code, type) {
+  document.getElementById('gate-code-input').value = code;
+  await gateAction(type);
+}
+
 async function gateAction(type) {
   const lotId = document.getElementById('gate-lot-select').value;
   const code = document.getElementById('gate-code-input').value;
@@ -122,12 +174,42 @@ async function gateWalkin() {
   } catch (err) { showToast(err.message, true); }
 }
 
+async function moveSpotPrompt(bookingId) {
+  const avail = (window._currentLotSpots || []).filter(s => s.status === 'AVAILABLE');
+  if (!avail.length) return showToast('Không còn ô trống để chuyển hoặc bãi quản lý theo tổng sức chứa.', true);
+  const hint = avail.slice(0, 6).map(s => `${s.spot_code} (ID:${s.id})`).join(', ');
+  const targetCode = await uiPrompt('Chuyển ô đỗ xe', `Nhập mã ô trống (${hint})`);
+  if (!targetCode) return;
+  const spotObj = avail.find(s => s.spot_code.toUpperCase() === targetCode.trim().toUpperCase());
+  if (!spotObj) return showToast('Mã ô không hợp lệ hoặc không trống.', true);
+  const lotId = document.getElementById('gate-lot-select').value;
+  try {
+    const res = await apiFetch('/api/gate/spots/move/', {
+      method: 'POST',
+      body: JSON.stringify({ lot_id: lotId, booking_id: bookingId, to_spot_id: spotObj.id, reason: 'Điều phối tại cổng' }),
+    });
+    showToast(res.detail || 'Đã chuyển ô thành công!');
+    loadGateData();
+  } catch (err) { showToast(err.message, true); }
+}
+
 async function gateException() {
   const lotId = document.getElementById('gate-lot-select').value;
-  const reason = await uiPrompt('Ghi nhận ngoại lệ tại cổng', 'VD: Khách mất vé, đã đối chiếu giấy tờ xe');
+  const incType = document.getElementById('exc-type').value;
+  const reason = await uiPrompt('Ghi nhận ngoại lệ tại cổng', 'Nhập lý do chi tiết và mã vé/biển số nếu có');
   if (!reason) return;
-  await apiFetch('/api/gate/exceptions/', { method: 'POST', body: JSON.stringify({ lot_id: lotId, incident_type: 'LOST_TICKET', reason }) });
-  showToast('Đã ghi nhận ngoại lệ vào nhật ký!');
+  try {
+    await apiFetch('/api/gate/exceptions/', {
+      method: 'POST',
+      body: JSON.stringify({
+        lot_id: lotId,
+        incident_type: incType,
+        booking_code: document.getElementById('gate-code-input').value.trim(),
+        reason,
+      }),
+    });
+    showToast('Đã ghi nhận ngoại lệ vào nhật ký hệ thống!');
+  } catch (err) { showToast(err.message, true); }
 }
 
 async function shiftHandover() {

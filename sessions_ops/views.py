@@ -49,6 +49,31 @@ def api_gate_assigned_lots(request):
     ])
 
 
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def api_gate_queue(request, lot_id):
+    lot = get_object_or_404(ParkingLot, id=lot_id)
+    if not user_can_operate_lot(request.user, lot):
+        return Response({'detail': 'Không có quyền xem danh sách xe tại bãi này.'}, status=403)
+    bookings = Booking.objects.filter(
+        lot=lot,
+        status__in=[Booking.Status.CONFIRMED, Booking.Status.PENDING_PAYMENT, Booking.Status.ACTIVE],
+    ).select_related('assigned_spot').order_by('-updated_at')[:30]
+    return Response([
+        {
+            'id': b.id,
+            'booking_code': b.booking_code,
+            'plate_number': b.plate_number,
+            'booking_type_display': b.get_booking_type_display(),
+            'status': b.status,
+            'status_display': b.get_status_display(),
+            'spot': b.assigned_spot.spot_code if b.assigned_spot else 'Tự do',
+            'start_at': b.start_at.isoformat(),
+        }
+        for b in bookings
+    ])
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def api_gate_entry(request):

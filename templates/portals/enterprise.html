@@ -2,26 +2,35 @@
 {% block title %}Smart Parking — Cổng Doanh Nghiệp{% endblock %}
 {% block content %}
 <div class="space-y-5">
-  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm flex justify-between items-center">
+  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm flex flex-wrap justify-between items-center gap-3">
     <div>
-      <h1 class="text-xl font-bold" id="ent-org-name">Cổng doanh nghiệp & Đội xe</h1>
+      <h1 class="text-xl font-extrabold text-slate-900" id="ent-org-name">Cổng doanh nghiệp & Đội xe</h1>
       <p class="text-xs text-slate-500" id="ent-org-meta">Quản lý tài xế, hạn mức tháng và bảng kê công tác</p>
+    </div>
+    <div class="flex gap-2">
+      <button onclick="addOrgVehiclePrompt()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold">+ Thêm xe đội xe</button>
+      <button onclick="exportStatementCSV()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold">⬇ Xuất bảng kê CSV</button>
     </div>
   </div>
 
   <div class="grid md:grid-cols-2 gap-4">
-    <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-2">
+    <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-2.5">
       <h2 class="font-bold text-sm">Đội xe & Hạn mức tháng</h2>
       <div id="ent-vehicles" class="space-y-2 text-xs">Đang tải...</div>
     </div>
 
-    <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-2">
+    <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-2.5">
       <h2 class="font-bold text-sm">Yêu cầu duyệt chi vượt hạn mức</h2>
       <div id="ent-approvals" class="space-y-2 text-xs">Đang tải...</div>
     </div>
   </div>
 
-  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-2">
+  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-2.5">
+    <h2 class="font-bold text-sm">Thành viên & Tài xế thuộc tổ chức</h2>
+    <div id="ent-members" class="space-y-2 text-xs">Đang tải...</div>
+  </div>
+
+  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-2.5">
     <h2 class="font-bold text-sm">Bảng kê giao dịch công việc trong tháng</h2>
     <div id="ent-statement" class="overflow-x-auto text-xs">Đang tải...</div>
   </div>
@@ -30,15 +39,18 @@
 
 {% block extra_scripts %}
 <script>
+let currentStatementRows = [];
+
 async function loadEnterprise() {
   try {
     const d = await apiFetch('/api/enterprise/dashboard/');
+    currentStatementRows = d.statement_sessions || [];
     document.getElementById('ent-org-name').textContent = d.organization.name;
     document.getElementById('ent-org-meta').textContent = `MST: ${d.organization.tax_code} • Hạn mức mặc định: ${formatVND(d.organization.default_monthly_limit_per_vehicle)}/xe/tháng`;
 
     document.getElementById('ent-vehicles').innerHTML = d.vehicles.map(v => {
       const pct = Math.min(100, Math.round((v.month_spent / v.monthly_limit) * 100));
-      return `<div class="p-2.5 border rounded-xl space-y-1">
+      return `<div class="p-3 border rounded-xl space-y-1">
         <div class="flex justify-between font-bold"><span>${v.plate_number} (${v.department})</span><span>${formatVND(v.month_spent)} / ${formatVND(v.monthly_limit)}</span></div>
         <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-blue-600" style="width:${pct}%"></div></div>
         <div class="text-slate-500">Tài xế: ${v.driver_name}</div>
@@ -46,22 +58,28 @@ async function loadEnterprise() {
     }).join('');
 
     document.getElementById('ent-approvals').innerHTML = d.approvals.length ? d.approvals.map(a => `
-      <div class="p-2.5 border rounded-xl flex justify-between items-center gap-2">
+      <div class="p-3 border rounded-xl flex justify-between items-center gap-2">
         <div>
           <strong>${a.driver_name}</strong> (${a.plate_number}) xin duyệt <strong>${formatVND(a.requested_amount)}</strong>
           <div class="text-slate-500">${a.lot_name} • ${a.reason} • ${a.status_display}</div>
         </div>
         ${a.status === 'PENDING' && d.is_admin_or_approver ? `
           <div class="flex gap-1">
-            <button onclick="reviewApproval(${a.id}, 'APPROVED')" class="px-2 py-1 bg-emerald-600 text-white rounded">Duyệt</button>
-            <button onclick="reviewApproval(${a.id}, 'REJECTED')" class="px-2 py-1 bg-red-600 text-white rounded">Từ chối</button>
+            <button onclick="reviewApproval(${a.id}, 'APPROVED')" class="px-2.5 py-1 bg-emerald-600 text-white rounded-lg font-bold">Duyệt</button>
+            <button onclick="reviewApproval(${a.id}, 'REJECTED')" class="px-2.5 py-1 bg-rose-600 text-white rounded-lg font-bold">Từ chối</button>
           </div>` : ''}
       </div>`).join('') : '<p class="text-slate-500">Không có yêu cầu nào.</p>';
+
+    document.getElementById('ent-members').innerHTML = d.members.length ? d.members.map(m => `
+      <div class="p-2.5 border rounded-xl flex justify-between items-center">
+        <div><strong>${m.full_name || m.username}</strong> (${m.department}) • <span class="${m.is_active ? 'text-emerald-700' : 'text-rose-600'}">${m.is_active ? 'Đang hoạt động' : 'Đã thu hồi quyền'}</span></div>
+        ${m.is_active && d.is_admin_or_approver ? `<button onclick="removeDriver(${m.id}, '${m.username}')" class="px-2.5 py-1 border border-rose-200 text-rose-600 rounded-lg font-semibold">Gỡ tài xế</button>` : ''}
+      </div>`).join('') : '<p class="text-slate-500">Không có dữ liệu thành viên.</p>';
 
     document.getElementById('ent-statement').innerHTML = `
       <table class="w-full text-left border-collapse">
         <thead><tr class="border-b"><th class="py-2">Mã vé</th><th>Biển số</th><th>Tài xế</th><th>Phòng ban</th><th>Bãi xe</th><th>Phí</th><th>Trạng thái</th></tr></thead>
-        <tbody>${d.statement_sessions.map(s => `
+        <tbody>${currentStatementRows.map(s => `
           <tr class="border-b"><td class="py-1.5 font-medium">${s.booking_code}</td><td>${s.plate_number}</td><td>${s.driver_name}</td><td>${s.department}</td><td>${s.lot_name}</td><td>${formatVND(s.final_fee)}</td><td>${s.status}</td></tr>
         `).join('')}</tbody>
       </table>`;
@@ -70,10 +88,51 @@ async function loadEnterprise() {
   }
 }
 
+async function addOrgVehiclePrompt() {
+  const plate = await uiPrompt('Thêm xe vào đội xe doanh nghiệp', 'Nhập biển số xe (VD: 51H-77788)');
+  if (!plate) return;
+  const limit = await uiPrompt('Đặt hạn mức tháng cho xe này (VNĐ)', 'VD: 1000000', '1000000');
+  if (!limit) return;
+  try {
+    await apiFetch('/api/enterprise/vehicles/', {
+      method: 'POST',
+      body: JSON.stringify({ plate_number: plate, monthly_limit: limit }),
+    });
+    showToast(`Đã thêm xe ${plate.toUpperCase()} với hạn mức ${formatVND(limit)}!`);
+    loadEnterprise();
+  } catch (err) { showToast(err.message, true); }
+}
+
+async function removeDriver(memberId, username) {
+  const ok = await uiConfirm('Thu hồi quyền tài xế', `Gỡ tài xế "${username}" khỏi tổ chức? Lịch sử giao dịch cũ vẫn được giữ nguyên.`);
+  if (!ok) return;
+  try {
+    const res = await apiFetch(`/api/enterprise/members/${memberId}/remove/`, { method: 'POST' });
+    showToast(res.detail || 'Đã thu hồi quyền tài xế!');
+    loadEnterprise();
+  } catch (err) { showToast(err.message, true); }
+}
+
+function exportStatementCSV() {
+  if (!currentStatementRows.length) return showToast('Chưa có giao dịch công tác nào để xuất.', true);
+  const header = ['MaVe', 'BienSo', 'TaiXe', 'PhongBan', 'BaiXe', 'PhiVND', 'TrangThai'];
+  const lines = [header.join(',')].concat(
+    currentStatementRows.map(r => [r.booking_code, r.plate_number, r.driver_name, r.department, r.lot_name, r.final_fee, r.status].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))
+  );
+  const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'bang-ke-doanh-nghiep.csv';
+  a.click();
+  showToast('Đã xuất file bang-ke-doanh-nghiep.csv!');
+}
+
 async function reviewApproval(id, decision) {
-  await apiFetch(`/api/enterprise/approvals/${id}/review/`, { method: 'POST', body: JSON.stringify({ decision }) });
-  showToast('Đã xử lý yêu cầu duyệt chi!');
-  loadEnterprise();
+  try {
+    await apiFetch(`/api/enterprise/approvals/${id}/review/`, { method: 'POST', body: JSON.stringify({ decision }) });
+    showToast('Đã xử lý yêu cầu duyệt chi!');
+    loadEnterprise();
+  } catch (err) { showToast(err.message, true); }
 }
 
 loadEnterprise();

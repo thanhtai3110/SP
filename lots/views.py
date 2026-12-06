@@ -466,3 +466,38 @@ def api_review_reply(request, review_id):
     review.partner_replied_at = timezone.now()
     review.save(update_fields=['partner_reply', 'partner_replied_at'])
     return Response({'detail': 'Đã gửi phản hồi.'})
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def api_partner_lot_staff(request, pk):
+    lot = get_object_or_404(ParkingLot, id=pk)
+    if not user_can_manage_lot(request.user, lot):
+        return Response({'detail': 'Không có quyền quản lý nhân viên bãi này.'}, status=403)
+    if request.method == 'GET':
+        qs = LotStaffAssignment.objects.filter(lot=lot).select_related('user')
+        return Response([
+            {
+                'id': a.id,
+                'username': a.user.username,
+                'full_name': a.user.full_name,
+                'staff_role': a.staff_role,
+                'staff_role_display': a.get_staff_role_display(),
+                'shift_name': a.shift_name,
+                'is_active': a.is_active,
+            }
+            for a in qs
+        ])
+    username = request.data.get('username', '').strip()
+    staff_user = get_object_or_404(User, username=username)
+    a, _ = LotStaffAssignment.objects.update_or_create(
+        lot=lot,
+        user=staff_user,
+        defaults={
+            'staff_role': request.data.get('staff_role', LotStaffAssignment.StaffRole.GATE),
+            'shift_name': request.data.get('shift_name', 'Ca sáng (06:00 - 14:00)'),
+            'is_active': True,
+        },
+    )
+    log_audit(request.user, 'ASSIGN_LOT_STAFF', 'LotStaffAssignment', a.id, f'Phân công {username} tại {lot.name}')
+    return Response({'id': a.id, 'username': staff_user.username}, status=201)
