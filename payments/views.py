@@ -1,7 +1,7 @@
 from decimal import Decimal
 from django.db import transaction
 from django.db.models import Sum
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -82,9 +82,24 @@ def api_payment_checkout(request):
         qr_url = build_vietqr_url(payment)
         return Response({'provider': 'VIETQR', 'configured': bool(qr_url), 'vietqr_url': qr_url})
 
-    return_url = request.build_absolute_uri('/driver/')
+    return_url = request.build_absolute_uri('/api/payments/vnpay/return/')
     vnp_url = build_vnpay_payment_url(payment, return_url)
     return Response({'provider': 'VNPAY', 'configured': bool(vnp_url), 'checkout_url': vnp_url})
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def api_vnpay_return(request):
+    """Xử lý khi VNPay chuyển trình duyệt người dùng quay về sau khi quét QR / thanh toán."""
+    if verify_vnpay_signature(request.GET):
+        txn_ref = request.GET.get('vnp_TxnRef', '')
+        trans_no = request.GET.get('vnp_TransactionNo', txn_ref)
+        resp_code = request.GET.get('vnp_ResponseCode', '99')
+        ev_type = 'PAYMENT_SUCCEEDED' if resp_code == '00' else 'PAYMENT_FAILED'
+        _process_payment_webhook_event(f"VNPRET-{trans_no}", txn_ref, ev_type, gateway_ref=trans_no, raw_payload=dict(request.GET))
+        status_q = 'success' if resp_code == '00' else 'failed'
+        return redirect(f'/driver/?vnpay={status_q}')
+    return redirect('/driver/?vnpay=invalid')
 
 
 @api_view(['GET'])

@@ -1,10 +1,27 @@
 import json
+import re
 import urllib.request
 from django.core.mail import send_mail
 from django.conf import settings
 from accounts.models import Notification, User
 from admin_center.models import AuditLog
 from lots.models import LotStaffAssignment
+
+
+def validate_strong_password(password):
+    """Kiểm tra mật khẩu >= 8 ký tự, có chữ hoa, chữ thường, chữ số và ký tự đặc biệt."""
+    pw = password or ''
+    if len(pw) < 8:
+        return 'Mật khẩu phải có từ 8 ký tự trở lên.'
+    if not re.search(r'[A-Z]', pw):
+        return 'Mật khẩu phải có ít nhất 1 chữ cái in hoa (A–Z).'
+    if not re.search(r'[a-z]', pw):
+        return 'Mật khẩu phải có ít nhất 1 chữ cái in thường (a–z).'
+    if not re.search(r'[0-9]', pw):
+        return 'Mật khẩu phải có ít nhất 1 chữ số (0–9).'
+    if not re.search(r'[!@#$%^&*()_\-+=]', pw):
+        return 'Mật khẩu phải có ít nhất 1 ký tự đặc biệt (! @ # $ % ^ & * ( ) _ - + =).'
+    return None
 
 
 def send_sms_notification(phone, message):

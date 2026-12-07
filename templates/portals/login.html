@@ -21,7 +21,10 @@
           <input id="login-username" type="text" required class="w-full px-4 py-3 bg-slate-50 border border-slate-300 rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition" placeholder="Nhập tên đăng nhập (VD: driver1)" />
         </div>
         <div>
-          <label class="block text-sm font-bold text-slate-700 mb-1.5">Mật khẩu</label>
+          <div class="flex justify-between items-center mb-1.5">
+            <label class="block text-sm font-bold text-slate-700">Mật khẩu</label>
+            <button type="button" onclick="switchAuthTab('forgot')" class="text-xs font-bold text-blue-600 hover:underline">Quên mật khẩu?</button>
+          </div>
           <div class="relative">
             <input id="login-password" type="password" required class="w-full px-4 py-3 pr-20 bg-slate-50 border border-slate-300 rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition" placeholder="••••••••" />
             <button type="button" onclick="togglePassword('login-password', this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-xs font-bold text-slate-700">Hiện</button>
@@ -61,14 +64,52 @@
         <div>
           <label class="block text-sm font-bold text-slate-700 mb-1.5">Mật khẩu *</label>
           <div class="relative">
-            <input id="reg-password" type="password" required minlength="6" class="w-full px-4 py-3 pr-20 bg-slate-50 border border-slate-300 rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white" placeholder="Tối thiểu 6 ký tự" />
+            <input id="reg-password" type="password" required minlength="8" class="w-full px-4 py-3 pr-20 bg-slate-50 border border-slate-300 rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white" placeholder="VD: Parkly@2026" />
             <button type="button" onclick="togglePassword('reg-password', this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-xs font-bold text-slate-700">Hiện</button>
           </div>
+          <p class="text-[11px] text-slate-500 mt-1">Từ 8 ký tự trở lên: gồm chữ hoa (A-Z), chữ thường (a-z), số (0-9) và ký tự đặc biệt (!@#$%^&*()_-+=).</p>
         </div>
         <button type="submit" class="w-full py-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:opacity-95 text-white rounded-xl font-extrabold text-base shadow-md transition">
           Đăng ký tài khoản ngay
         </button>
       </form>
+
+      <!-- Form Quên mật khẩu & Xác nhận mã Code -->
+      <div id="forgot-form" class="hidden space-y-4">
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Khôi phục mật khẩu</h1>
+          <p class="text-sm sm:text-base text-slate-500 mt-1">Nhập tên đăng nhập, Email hoặc SĐT để nhận mã xác nhận 6 số.</p>
+        </div>
+        <div>
+          <label class="block text-sm font-bold text-slate-700 mb-1.5">Tên đăng nhập / Email / SĐT</label>
+          <div class="flex gap-2">
+            <input id="fp-identifier" type="text" class="flex-1 px-4 py-3 bg-slate-50 border border-slate-300 rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white" placeholder="VD: driver1 hoặc email@gmail.com" />
+            <button type="button" onclick="sendResetCode()" class="px-4 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm shrink-0">Gửi mã</button>
+          </div>
+        </div>
+        <div id="fp-demo-box" class="hidden p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 font-semibold"></div>
+        <div id="fp-step2" class="hidden space-y-3 pt-2 border-t border-slate-200">
+          <div>
+            <label class="block text-sm font-bold text-slate-700 mb-1.5">Mã xác nhận (6 số)</label>
+            <div class="flex gap-2">
+              <input id="fp-code" type="text" maxlength="6" class="flex-1 px-4 py-3 bg-slate-50 border border-slate-300 rounded-xl text-base font-bold tracking-widest focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white" placeholder="123456" />
+              <button type="button" onclick="sendResetCode()" class="px-3.5 py-3 border border-slate-300 hover:bg-slate-100 rounded-xl text-xs font-bold text-slate-700 shrink-0">Gửi lại mã</button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-sm font-bold text-slate-700 mb-1.5">Mật khẩu mới *</label>
+            <div class="relative">
+              <input id="fp-newpass" type="password" minlength="8" class="w-full px-4 py-3 pr-20 bg-slate-50 border border-slate-300 rounded-xl text-base focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white" placeholder="VD: Parkly@2026" />
+              <button type="button" onclick="togglePassword('fp-newpass', this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-xs font-bold text-slate-700">Hiện</button>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-1">Từ 8 ký tự trở lên: gồm chữ hoa, chữ thường, số và ký tự đặc biệt (!@#$%^&*()_-+=).</p>
+          </div>
+          <button type="button" onclick="submitResetPassword()" class="w-full py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl font-extrabold text-base shadow-md transition">
+            Xác nhận đổi mật khẩu mới
+          </button>
+        </div>
+        <button type="button" onclick="switchAuthTab('login')" class="w-full py-2.5 text-sm font-bold text-slate-600 hover:text-slate-900">← Quay lại đăng nhập</button>
+      </div>
     </div>
   </div>
 
@@ -132,14 +173,59 @@ function togglePassword(inputId, btn) {
 
 function switchAuthTab(tab) {
   const isLogin = tab === 'login';
+  const isReg = tab === 'register';
+  const isForgot = tab === 'forgot';
   document.getElementById('login-form').classList.toggle('hidden', !isLogin);
-  document.getElementById('register-form').classList.toggle('hidden', isLogin);
+  document.getElementById('register-form').classList.toggle('hidden', !isReg);
+  document.getElementById('forgot-form').classList.toggle('hidden', !isForgot);
   document.getElementById('auth-tab-login').className = isLogin
     ? 'py-3 rounded-2xl text-base font-bold bg-white text-slate-900 shadow-sm transition'
     : 'py-3 rounded-2xl text-base font-semibold text-slate-600 hover:text-slate-900 transition';
-  document.getElementById('auth-tab-register').className = !isLogin
+  document.getElementById('auth-tab-register').className = isReg
     ? 'py-3 rounded-2xl text-base font-bold bg-white text-slate-900 shadow-sm transition'
     : 'py-3 rounded-2xl text-base font-semibold text-slate-600 hover:text-slate-900 transition';
+}
+
+async function sendResetCode() {
+  const identifier = document.getElementById('fp-identifier').value.trim();
+  if (!identifier) return showToast('Vui lòng nhập tên đăng nhập, Email hoặc SĐT.', true);
+  try {
+    const res = await apiFetch('/api/auth/forgot-password/', {
+      method: 'POST',
+      body: JSON.stringify({ identifier }),
+    });
+    document.getElementById('fp-step2').classList.remove('hidden');
+    const demoBox = document.getElementById('fp-demo-box');
+    if (res.demo_code) {
+      demoBox.textContent = `Mã xác nhận (chế độ Local chưa gắn SMTP): ${res.demo_code}`;
+      demoBox.classList.remove('hidden');
+    } else {
+      demoBox.classList.add('hidden');
+    }
+    showToast(res.detail || 'Đã gửi mã xác nhận!');
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+async function submitResetPassword() {
+  const newPw = document.getElementById('fp-newpass').value;
+  const pwErr = validateStrongPassword(newPw);
+  if (pwErr) return showToast(pwErr, true);
+  try {
+    const res = await apiFetch('/api/auth/reset-password/', {
+      method: 'POST',
+      body: JSON.stringify({
+        identifier: document.getElementById('fp-identifier').value.trim(),
+        code: document.getElementById('fp-code').value.trim(),
+        new_password: document.getElementById('fp-newpass').value,
+      }),
+    });
+    showToast(res.detail || 'Đặt lại mật khẩu thành công!');
+    setTimeout(() => switchAuthTab('login'), 900);
+  } catch (err) {
+    showToast(err.message, true);
+  }
 }
 
 if (new URLSearchParams(window.location.search).get('tab') === 'register') {
@@ -178,6 +264,9 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
 
 document.getElementById('register-form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const pw = document.getElementById('reg-password').value;
+  const pwErr = validateStrongPassword(pw);
+  if (pwErr) return showToast(pwErr, true);
   try {
     await apiFetch('/api/auth/register/', {
       method: 'POST',

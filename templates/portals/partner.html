@@ -11,12 +11,17 @@
   </div>
 
   <!-- Form đăng ký bãi mới -->
-  <div id="new-lot-box" class="hidden bg-white p-4 rounded-2xl border border-slate-200 grid md:grid-cols-4 gap-3 text-sm">
+  <div id="new-lot-box" class="hidden bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm grid md:grid-cols-4 gap-3 text-sm">
     <input id="nl-name" type="text" placeholder="Tên bãi xe" class="px-3 py-2 border rounded-xl" />
     <select id="nl-prov" class="px-3 py-2 border rounded-xl">
       <option value="HCM">TP. Hồ Chí Minh</option>
       <option value="HN">Hà Nội</option>
       <option value="DN">Đà Nẵng</option>
+      <option value="CT">Cần Thơ</option>
+      <option value="HP">Hải Phòng</option>
+      <option value="KH">Khánh Hòa (Nha Trang)</option>
+      <option value="VT">Bà Rịa - Vũng Tàu</option>
+      <option value="BD">Bình Dương</option>
     </select>
     <input id="nl-addr" type="text" placeholder="Địa chỉ đầy đủ" class="px-3 py-2 border rounded-xl md:col-span-2" />
     <input id="nl-cap-car" type="number" value="30" placeholder="Số chỗ ô tô" class="px-3 py-2 border rounded-xl" />
@@ -26,6 +31,12 @@
 
   <!-- Danh sách bãi của chủ bãi -->
   <div id="partner-lots-list" class="grid md:grid-cols-2 gap-4"></div>
+
+  <!-- Thống kê & Doanh thu trực quan -->
+  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-3">
+    <h2 class="font-bold text-sm">📊 Thống kê & Doanh thu theo bãi (Tiền mặt vs Trực tuyến)</h2>
+    <div class="h-56"><canvas id="partner-rev-chart"></canvas></div>
+  </div>
 
   <!-- Công cụ nhập thử biểu giá & Đối soát -->
   <div class="grid md:grid-cols-2 gap-4">
@@ -90,31 +101,55 @@ async function loadPartner() {
           <div class="text-[11px] text-slate-500">Phí sàn: ${formatVND(r.platform_fee)}</div>
         </div>
       </div>`).join('');
+
+    if (window.Chart && document.getElementById('partner-rev-chart')) {
+      const topR = recon.slice(0, 6);
+      if (window._partnerChart) window._partnerChart.destroy();
+      window._partnerChart = new Chart(document.getElementById('partner-rev-chart'), {
+        type: 'bar',
+        data: {
+          labels: topR.map(r => r.lot_name.replace('Bãi xe ', '')),
+          datasets: [
+            { label: 'Tiền mặt', data: topR.map(r => r.cash_collected), backgroundColor: '#06b6d4', borderRadius: 6 },
+            { label: 'Trực tuyến', data: topR.map(r => r.online_collected), backgroundColor: '#10b981', borderRadius: 6 },
+          ],
+        },
+        options: {
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#94a3b8' } } },
+          scales: { x: { ticks: { color: '#94a3b8' } }, y: { ticks: { color: '#94a3b8' } } },
+        },
+      });
+    }
   } catch (err) {
     showToast(err.message, true);
   }
 }
 
 async function submitNewLot() {
-  await apiFetch('/api/partner/lots/', {
-    method: 'POST',
-    body: JSON.stringify({
-      name: document.getElementById('nl-name').value,
-      province_code: document.getElementById('nl-prov').value,
-      address: document.getElementById('nl-addr').value,
-      total_capacity_car: document.getElementById('nl-cap-car').value,
-      first_hour_fee: document.getElementById('nl-price1').value,
-    }),
-  });
-  showToast('Đã gửi hồ sơ bãi mới chờ Admin duyệt!');
-  document.getElementById('new-lot-box').classList.add('hidden');
-  loadPartner();
+  try {
+    await apiFetch('/api/partner/lots/', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: document.getElementById('nl-name').value,
+        province_code: document.getElementById('nl-prov').value,
+        address: document.getElementById('nl-addr').value,
+        total_capacity_car: document.getElementById('nl-cap-car').value,
+        first_hour_fee: document.getElementById('nl-price1').value,
+      }),
+    });
+    showToast('Đã gửi hồ sơ bãi mới chờ Admin duyệt!');
+    document.getElementById('new-lot-box').classList.add('hidden');
+    loadPartner();
+  } catch (err) { showToast(err.message, true); }
 }
 
 async function toggleAccepting(id) {
-  await apiFetch(`/api/partner/lots/${id}/toggle-accepting/`, { method: 'POST' });
-  showToast('Đã cập nhật trạng thái nhận đơn.');
-  loadPartner();
+  try {
+    await apiFetch(`/api/partner/lots/${id}/toggle-accepting/`, { method: 'POST' });
+    showToast('Đã cập nhật trạng thái nhận đơn.');
+    loadPartner();
+  } catch (err) { showToast(err.message, true); }
 }
 
 async function updateLotPricing(id, name) {
@@ -146,21 +181,25 @@ async function assignLotStaff(id, name) {
 async function emergencyClose(id) {
   const reason = await uiPrompt('Đóng bãi đột xuất', 'Nhập lý do đóng bãi (VD: Mất điện, sửa chữa khẩn cấp)');
   if (!reason) return;
-  const res = await apiFetch(`/api/partner/lots/${id}/emergency-close/`, { method: 'POST', body: JSON.stringify({ reason }) });
-  showToast(`Đã đóng bãi đột xuất. Số đơn bị ảnh hưởng đã thông báo: ${res.affected_count}`);
-  loadPartner();
+  try {
+    const res = await apiFetch(`/api/partner/lots/${id}/emergency-close/`, { method: 'POST', body: JSON.stringify({ reason }) });
+    showToast(`Đã đóng bãi đột xuất. Số đơn bị ảnh hưởng đã thông báo: ${res.affected_count}`);
+    loadPartner();
+  } catch (err) { showToast(err.message, true); }
 }
 
 async function simPricing() {
-  const res = await apiFetch('/api/lots/pricing/simulate/', {
-    method: 'POST',
-    body: JSON.stringify({
-      first_hour_fee: document.getElementById('sim-h1').value,
-      next_hour_fee: document.getElementById('sim-hn').value,
-      hours: document.getElementById('sim-hrs').value,
-    }),
-  });
-  document.getElementById('sim-output').textContent = `Ước tính ${res.hours} giờ: ${formatVND(res.total_fee)}`;
+  try {
+    const res = await apiFetch('/api/lots/pricing/simulate/', {
+      method: 'POST',
+      body: JSON.stringify({
+        first_hour_fee: document.getElementById('sim-h1').value,
+        next_hour_fee: document.getElementById('sim-hn').value,
+        hours: document.getElementById('sim-hrs').value,
+      }),
+    });
+    document.getElementById('sim-output').textContent = `Ước tính ${res.hours} giờ: ${formatVND(res.total_fee)}`;
+  } catch (err) { showToast(err.message, true); }
 }
 
 loadPartner();

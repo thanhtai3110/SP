@@ -143,6 +143,15 @@ function uiConfirm(title, message) {
   });
 }
 
+function validateStrongPassword(pw) {
+  if (!pw || pw.length < 8) return 'Mật khẩu phải có từ 8 ký tự trở lên.';
+  if (!/[A-Z]/.test(pw)) return 'Mật khẩu phải có ít nhất 1 chữ cái in hoa (A–Z).';
+  if (!/[a-z]/.test(pw)) return 'Mật khẩu phải có ít nhất 1 chữ cái in thường (a–z).';
+  if (!/[0-9]/.test(pw)) return 'Mật khẩu phải có ít nhất 1 chữ số (0–9).';
+  if (!/[!@#$%^&*()_\-+=]/.test(pw)) return 'Mật khẩu phải có ít nhất 1 ký tự đặc biệt (! @ # $ % ^ & * ( ) _ - + =).';
+  return null;
+}
+
 async function logoutUser() {
   try {
     await apiFetch('/api/auth/logout/', { method: 'POST' });

@@ -62,10 +62,20 @@
     <div id="spots-grid" class="grid grid-cols-4 sm:grid-cols-6 gap-2 text-xs">Đang tải...</div>
   </div>
 
-  <!-- Trình mô phỏng thiết bị & Cảnh báo sai lệch -->
-  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-3">
-    <h2 class="font-bold text-sm">Thiết bị LPR / Cảm biến & Cảnh báo sai lệch</h2>
-    <div id="devices-list" class="grid sm:grid-cols-3 gap-2 text-xs"></div>
+  <!-- Thiết bị LPR / Camera AI & Cảnh báo sai lệch -->
+  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-4">
+    <div class="flex flex-wrap justify-between items-center gap-2">
+      <h2 class="font-bold text-sm">📷 Live Camera AI & Nhận diện biển số / Cảm biến</h2>
+      <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-xs font-bold">● LIVE AI</span>
+    </div>
+    <div class="grid md:grid-cols-12 gap-4 items-center bg-slate-950/70 p-4 rounded-2xl border border-cyan-500/30">
+      <div class="md:col-span-5 relative h-36 rounded-xl bg-gradient-to-br from-slate-900 to-slate-800 border border-slate-700 flex flex-col items-center justify-center overflow-hidden">
+        <div class="text-[11px] text-cyan-300 mb-2">CAMERA CỔNG VÀO • AI LPR</div>
+        <div id="live-cam-plate" class="px-5 py-2 rounded-lg border-2 border-cyan-400 bg-slate-950/90 text-cyan-300 font-extrabold text-xl tracking-widest shadow-lg shadow-cyan-500/20">51H-123.45</div>
+        <div class="text-[11px] text-emerald-400 mt-2" id="live-cam-status">Trạng thái: Sẵn sàng nhận diện</div>
+      </div>
+      <div id="devices-list" class="md:col-span-7 grid sm:grid-cols-2 gap-2 text-xs"></div>
+    </div>
     <div id="alerts-list" class="space-y-2 text-xs"></div>
   </div>
 </div>
@@ -107,15 +117,19 @@ async function loadGateData() {
     : '<p class="text-slate-500">Chưa có xe đặt trước hoặc đang gửi tại bãi này. Hãy bấm "+ Khách vãng lai" để tạo lượt mới.</p>';
   window._currentLotSpots = spots;
   const colorMap = {
-    AVAILABLE: 'bg-emerald-50 border-emerald-300 text-emerald-800',
-    RESERVED: 'bg-amber-50 border-amber-300 text-amber-800',
-    OCCUPIED: 'bg-red-50 border-red-300 text-red-800',
-    MAINTENANCE: 'bg-slate-100 border-slate-300 text-slate-600',
+    AVAILABLE: 'bg-emerald-500/15 border-emerald-400/60 text-emerald-300',
+    RESERVED: 'bg-amber-500/15 border-amber-400/60 text-amber-300',
+    OCCUPIED: 'bg-rose-500/20 border-rose-500/70 text-rose-300',
+    MAINTENANCE: 'bg-slate-700/40 border-slate-500/50 text-slate-400',
   };
+  const carSvg = (busy) => busy
+    ? `<svg class="w-7 h-7 mx-auto my-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M5 11l1.5-4.5h11L19 11m-1.5 5a1.5 1.5 0 01-1.5-1.5 1.5 1.5 0 011.5-1.5 1.5 1.5 0 011.5 1.5 1.5 1.5 0 01-1.5 1.5m-11 0A1.5 1.5 0 015 14.5 1.5 1.5 0 016.5 13 1.5 1.5 0 018 14.5 1.5 1.5 0 016.5 16M18.92 6c-.2-.58-.76-1-1.42-1h-11c-.66 0-1.22.42-1.42 1L3 12v8a1 1 0 001 1h1a1 1 0 001-1v-1h12v1a1 1 0 001 1h1a1 1 0 001-1v-8l-2.08-6z"/></svg>`
+    : `<div class="h-8 flex items-center justify-center text-base font-extrabold opacity-75">P</div>`;
   document.getElementById('spots-grid').innerHTML = spots.length
-    ? spots.map(s => `<div class="p-2 border rounded-xl text-center ${colorMap[s.status] || ''}">
-        <div class="font-bold">${s.spot_code}</div>
-        <div class="text-[10px]">${s.status_display}</div>
+    ? spots.map(s => `<div class="p-2.5 border-2 rounded-2xl text-center transition ${colorMap[s.status] || ''}">
+        <div class="font-extrabold text-xs">${s.spot_code}</div>
+        ${carSvg(s.status === 'OCCUPIED' || s.status === 'RESERVED')}
+        <div class="text-[10px] font-semibold">${s.status_display}</div>
       </div>`).join('')
     : '<p class="col-span-4 text-slate-500">Bãi quản lý theo tổng sức chứa.</p>';
 
@@ -224,6 +238,10 @@ async function simDevice(deviceId, eventType) {
   if (eventType === 'LPR_ENTRY') {
     bcode = (await uiPrompt('Mô phỏng LPR Camera', 'Nhập mã vé cần đối chiếu (hoặc bỏ trống)')) || '';
     plate = (await uiPrompt('Biển số camera đọc được', 'VD: 51H-99999', '51H-99999')) || '51H-99999';
+    const plateBox = document.getElementById('live-cam-plate');
+    const stBox = document.getElementById('live-cam-status');
+    if (plateBox) plateBox.textContent = plate;
+    if (stBox) stBox.textContent = `Đã nhận diện: ${plate} (AI Confidence 99.2%)`;
   }
   await apiFetch('/api/devices/simulate/', { method: 'POST', body: JSON.stringify({ device_id: deviceId, event_type: eventType, booking_code: bcode, detected_plate: plate }) });
   showToast('Đã mô phỏng sự kiện thiết bị!');

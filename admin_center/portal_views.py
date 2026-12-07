@@ -25,6 +25,12 @@ def login_page(request):
     return render(request, 'portals/login.html')
 
 
+def settings_page(request):
+    if not request.user.is_authenticated:
+        return redirect('/login/?next=/settings/')
+    return render(request, 'portals/settings.html')
+
+
 def _deny(request, required_role_label):
     return render(request, 'portals/forbidden.html', {'required_role': required_role_label}, status=403)
 

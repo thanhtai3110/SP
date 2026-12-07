@@ -117,12 +117,26 @@
   </div>
 </section>
 
-<!-- TAB 2: VÉ CỦA TÔI -->
+<!-- TAB 2: VÉ CỦA TÔI & LỊCH SỬ ĐẶT VÉ -->
 <section id="tab-tickets" class="hidden space-y-5">
   <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm">
-    <h2 class="font-extrabold text-base text-slate-900 mb-3">Vé điện tử & Lượt gửi của tôi</h2>
+    <h2 class="font-extrabold text-base text-slate-900 mb-3">🎫 Vé sắp sử dụng & Đang gửi</h2>
     <div id="my-bookings-list" class="space-y-3 text-sm">
       <p class="text-slate-500">Vui lòng đăng nhập để xem vé của bạn.</p>
+    </div>
+  </div>
+
+  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-3">
+    <div class="flex flex-wrap justify-between items-center gap-2">
+      <h2 class="font-extrabold text-base text-slate-900">📜 Lịch sử đặt vé (Đã đặt & Đã hủy)</h2>
+      <div class="flex gap-1.5 text-xs">
+        <button onclick="filterHistory('ALL')" id="hist-btn-ALL" class="px-3 py-1.5 rounded-xl bg-blue-600 text-white font-bold">Tất cả</button>
+        <button onclick="filterHistory('COMPLETED')" id="hist-btn-COMPLETED" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 font-semibold">Đã hoàn thành</button>
+        <button onclick="filterHistory('CANCELLED')" id="hist-btn-CANCELLED" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 font-semibold">Đã hủy</button>
+      </div>
+    </div>
+    <div id="my-history-list" class="space-y-2.5 text-sm">
+      <p class="text-slate-500">Chưa có lịch sử đặt vé.</p>
     </div>
   </div>
 
@@ -172,7 +186,9 @@
         <button onclick="refreshQuote()" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-semibold">Áp dụng</button>
       </div>
       <select id="bm-pay-method" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs">
-        <option value="ONLINE_DEMO">Thanh toán trực tuyến (Cổng Demo)</option>
+        <option value="VNPAY">Thanh toán qua VNPay (VNPay QR / ATM)</option>
+        <option value="VIETQR">Quét mã QR chuyển khoản (VietQR)</option>
+        <option value="ONLINE_DEMO">Thanh toán nhanh (Demo)</option>
         <option value="AT_LOT_CASH">Trả tiền mặt tại bãi</option>
         <option value="ENTERPRISE_WALLET">Ngân sách Doanh nghiệp</option>
       </select>
@@ -184,6 +200,19 @@
       <button onclick="submitBooking()" class="flex-1 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl font-bold text-sm shadow-sm">Xác nhận đặt chỗ</button>
       <button onclick="joinWaitlistForLot()" class="px-3.5 py-3 border border-slate-200 hover:bg-slate-50 rounded-xl text-xs font-semibold">Vào DS chờ</button>
     </div>
+  </div>
+</div>
+
+<!-- MODAL HIỂN THỊ QR THANH TOÁN -->
+<div id="pay-qr-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+  <div class="bg-white rounded-3xl max-w-sm w-full p-6 text-center space-y-3 shadow-2xl">
+    <div class="flex justify-between items-center">
+      <h3 class="font-extrabold text-base text-slate-900">Quét mã QR thanh toán</h3>
+      <button onclick="document.getElementById('pay-qr-modal').classList.add('hidden')" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500">✕</button>
+    </div>
+    <p id="pay-qr-desc" class="text-xs text-slate-600"></p>
+    <img id="pay-qr-img" src="" alt="QR Thanh toán" class="w-60 h-60 mx-auto border rounded-2xl p-2 bg-white object-contain" />
+    <button onclick="document.getElementById('pay-qr-modal').classList.add('hidden'); loadMyTickets();" class="w-full py-2.5 bg-blue-600 text-white rounded-xl font-bold text-xs">Đóng & Cập nhật trạng thái</button>
   </div>
 </div>
 
@@ -258,6 +287,14 @@ async function locateUserAndSearch(centerOnUser = true) {
   });
   for (const id of ['f-start', 'f-end']) {
     document.getElementById(id).addEventListener('change', searchLots);
+  }
+
+  if (qs.get('vnpay') === 'success') {
+    showToast('Thanh toán VNPay thành công!');
+    switchDriverTab('tickets');
+  } else if (qs.get('vnpay') === 'failed' || qs.get('vnpay') === 'invalid') {
+    showToast('Thanh toán VNPay chưa thành công.', true);
+    switchDriverTab('tickets');
   }
 
   // Chỉ xin quyền & hiển thị vị trí hiện tại cho Tài xế (DRIVER) hoặc Khách (GUEST)
@@ -577,6 +614,7 @@ async function refreshQuote() {
 }
 
 async function submitBooking() {
+  const chosenMethod = document.getElementById('bm-pay-method').value;
   try {
     const res = await apiFetch('/api/bookings/', {
       method: 'POST',
@@ -588,11 +626,20 @@ async function submitBooking() {
         start_at: document.getElementById('f-start').value,
         end_at: document.getElementById('f-end').value,
         promo_code: document.getElementById('bm-promo').value,
-        payment_method: document.getElementById('bm-pay-method').value,
+        payment_method: chosenMethod,
         is_business_trip: document.getElementById('bm-business').checked,
       }),
     });
     closeBookingModal();
+    if (chosenMethod === 'VNPAY' && res.payment_code) {
+      await startGatewayPayment(res.payment_code, 'VNPAY');
+      return;
+    }
+    if (chosenMethod === 'VIETQR' && res.payment_code) {
+      await startGatewayPayment(res.payment_code, 'VIETQR', res.final_fee, res.booking_code);
+      switchDriverTab('tickets');
+      return;
+    }
     showToast(`Đặt chỗ thành công! Mã vé: ${res.booking_code}`);
     switchDriverTab('tickets');
   } catch (err) {
@@ -601,6 +648,36 @@ async function submitBooking() {
       window.location.href = '/login/';
       return;
     }
+    showToast(err.message, true);
+  }
+}
+
+async function startGatewayPayment(paymentCode, provider, amount = 0, bookingCode = '') {
+  try {
+    const chk = await apiFetch('/api/payments/checkout/', {
+      method: 'POST',
+      body: JSON.stringify({ payment_code: paymentCode, provider }),
+    });
+    if (provider === 'VNPAY') {
+      if (chk.configured && chk.checkout_url) {
+        showToast('Đang chuyển sang cổng thanh toán VNPay...');
+        window.location.href = chk.checkout_url;
+      } else {
+        showToast('Chưa cấu hình VNPAY_TMN_CODE / VNPAY_HASH_SECRET trong .env', true);
+        switchDriverTab('tickets');
+      }
+      return;
+    }
+    if (provider === 'VIETQR') {
+      if (chk.configured && chk.vietqr_url) {
+        document.getElementById('pay-qr-img').src = chk.vietqr_url;
+        document.getElementById('pay-qr-desc').textContent = `Quét QR chuyển khoản ${formatVND(amount)} cho vé ${bookingCode}`;
+        document.getElementById('pay-qr-modal').classList.remove('hidden');
+      } else {
+        showToast('Chưa cấu hình VIETQR_ACCOUNT_NO trong .env', true);
+      }
+    }
+  } catch (err) {
     showToast(err.message, true);
   }
 }
@@ -620,6 +697,53 @@ async function joinWaitlistForLot() {
     closeBookingModal();
     showToast('Đã tham gia danh sách chờ!');
   } catch (err) { showToast(err.message, true); }
+}
+
+let cachedHistoryBookings = [];
+let historyFilter = 'ALL';
+
+function filterHistory(mode) {
+  historyFilter = mode;
+  for (const m of ['ALL', 'COMPLETED', 'CANCELLED']) {
+    const btn = document.getElementById(`hist-btn-${m}`);
+    if (btn) {
+      btn.className = m === mode
+        ? 'px-3 py-1.5 rounded-xl bg-blue-600 text-white font-bold'
+        : 'px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 font-semibold';
+    }
+  }
+  renderHistoryList();
+}
+
+function renderHistoryList() {
+  const histEl = document.getElementById('my-history-list');
+  if (!histEl) return;
+  const rows = cachedHistoryBookings.filter(b => historyFilter === 'ALL' || b.status === historyFilter);
+  if (!rows.length) {
+    histEl.innerHTML = '<p class="text-slate-500 text-xs">Không có vé nào trong mục lịch sử này.</p>';
+    return;
+  }
+  histEl.innerHTML = rows.map(b => {
+    const isCancelled = b.status === 'CANCELLED';
+    const badgeCls = isCancelled ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800';
+    return `
+    <div class="border border-slate-200 rounded-2xl p-3.5 flex flex-col sm:flex-row justify-between gap-3 bg-slate-50/60">
+      <div class="space-y-1">
+        <div class="font-bold text-slate-900">
+          ${b.booking_code} • ${b.plate_number}
+          <span class="ml-1.5 px-2.5 py-0.5 text-[11px] font-bold rounded-full ${badgeCls}">${b.status_display}</span>
+        </div>
+        <div class="text-xs text-slate-600">${b.lot_name} (${b.lot_address})</div>
+        <div class="text-xs text-slate-500">
+          Thời gian: ${formatDateTimeVN(b.start_at)} → ${formatDateTimeVN(b.end_at)} • Tổng phí: <strong>${formatVND(b.final_fee)}</strong>
+        </div>
+        ${b.refund_status ? `<div class="text-xs text-amber-700 font-semibold">Hoàn tiền: ${b.refund_status} (${formatVND(b.refund_amount)})</div>` : ''}
+      </div>
+      <div class="text-xs text-slate-400 shrink-0 self-start sm:self-center">
+        Tạo lúc ${formatDateTimeVN(b.created_at)}
+      </div>
+    </div>`;
+  }).join('');
 }
 
 async function loadMyTickets() {
@@ -643,11 +767,15 @@ async function loadMyTickets() {
           <button onclick="toggleFavorite(${f.lot_id})" class="text-slate-500 hover:text-rose-600 font-semibold">Bỏ lưu</button>
         </div>`).join('')
       : 'Chưa lưu bãi yêu thích nào.';
+    const activeBookings = bookings.filter(b => !['COMPLETED', 'CANCELLED', 'EXPIRED'].includes(b.status));
+    cachedHistoryBookings = bookings.filter(b => ['COMPLETED', 'CANCELLED', 'EXPIRED'].includes(b.status));
+    renderHistoryList();
+
     const listEl = document.getElementById('my-bookings-list');
-    if (!bookings.length) {
-      listEl.innerHTML = '<p class="text-slate-500">Bạn chưa có vé nào.</p>';
+    if (!activeBookings.length) {
+      listEl.innerHTML = '<p class="text-slate-500">Không có vé nào đang hoạt động hoặc sắp sử dụng.</p>';
     } else {
-      listEl.innerHTML = bookings.map(b => `
+      listEl.innerHTML = activeBookings.map(b => `
         <div class="border border-slate-200 rounded-2xl p-4 flex flex-col md:flex-row gap-4 justify-between bg-slate-50/40">
           <div class="flex gap-3.5">
             <img src="/api/bookings/${b.booking_code}/qr/" alt="QR" class="w-20 h-20 border border-slate-200 rounded-xl bg-white p-1" />
@@ -662,6 +790,8 @@ async function loadMyTickets() {
             </div>
           </div>
           <div class="flex flex-wrap gap-1.5 items-start text-xs">
+            ${b.payment_status === 'PENDING' && b.payment_code ? `<button onclick="startGatewayPayment('${b.payment_code}', 'VNPAY')" class="px-3 py-1.5 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700">💳 Thanh toán VNPay</button>` : ''}
+            ${b.payment_status === 'PENDING' && b.payment_code ? `<button onclick="startGatewayPayment('${b.payment_code}', 'VIETQR', ${b.final_fee}, '${b.booking_code}')" class="px-3 py-1.5 bg-cyan-600 text-white rounded-xl font-bold hover:bg-cyan-700">📱 QR Chuyển khoản</button>` : ''}
             <a href="https://www.google.com/maps/dir/?api=1&destination=${b.entry_lat},${b.entry_lng}" target="_blank" class="px-3 py-1.5 bg-white border border-slate-200 rounded-xl font-medium hover:bg-slate-50">Chỉ đường</a>
             <button onclick="saveSpotMemory(${b.id})" class="px-3 py-1.5 bg-white border border-slate-200 rounded-xl font-medium hover:bg-slate-50">Lưu vị trí xe</button>
             <button onclick="extendBooking(${b.id})" class="px-3 py-1.5 bg-white border border-slate-200 rounded-xl font-medium hover:bg-slate-50">Gia hạn +1h</button>

@@ -86,6 +86,7 @@ def _serialize_booking(b):
         'final_fee': int(b.final_fee),
         'overstay_fee': int(b.overstay_fee),
         'is_business_trip': b.is_business_trip,
+        'payment_code': latest_pay.payment_code if latest_pay else None,
         'payment_status': latest_pay.status if latest_pay else 'NONE',
         'payment_status_display': latest_pay.get_status_display() if latest_pay else 'Chưa tạo',
         'payment_method': latest_pay.method if latest_pay else None,
@@ -163,8 +164,10 @@ def api_bookings(request):
     vehicle_type = request.data.get('vehicle_type', 'CAR_4')
     booking_type = request.data.get('booking_type', Booking.BookingType.PREBOOK)
     plate = request.data.get('plate_number', '').strip().upper()
-    payment_method = request.data.get('payment_method', PaymentTransaction.Method.ONLINE_DEMO)
-    pay_later = bool(request.data.get('defer_payment', False))
+    raw_method = request.data.get('payment_method', PaymentTransaction.Method.ONLINE_DEMO)
+    is_external_gateway = raw_method in {'VNPAY', 'VIETQR'}
+    payment_method = PaymentTransaction.Method.ONLINE_DEMO if is_external_gateway else raw_method
+    pay_later = bool(request.data.get('defer_payment', False)) or is_external_gateway
     promo_str = request.data.get('promo_code', '').strip().upper()
     is_business_trip = bool(request.data.get('is_business_trip', False))
     approval_id = request.data.get('approval_request_id')
@@ -283,7 +286,7 @@ def api_bookings(request):
                 paid_amt = Decimal('0')
                 rem_amt = final_fee
 
-            PaymentTransaction.objects.create(
+            pay_txn = PaymentTransaction.objects.create(
                 booking=booking,
                 user=request.user,
                 method=payment_method,
@@ -302,7 +305,9 @@ def api_bookings(request):
                 link_url='/driver/',
             )
             log_audit(request.user, 'CREATE_BOOKING', 'Booking', booking.id, f"Đặt chỗ tại {lot.name}")
-            return Response(_serialize_booking(booking), status=201)
+            data = _serialize_booking(booking)
+            data['payment_code'] = pay_txn.payment_code
+            return Response(data, status=201)
     except ValueError as e:
         return Response({'detail': str(e), 'full_capacity': True}, status=409)
 

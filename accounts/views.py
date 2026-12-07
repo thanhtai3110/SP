@@ -1,10 +1,17 @@
+import random
+from datetime import timedelta
+from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
+from django.core.mail import send_mail
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from accounts.models import FavoriteLot, Notification, User, Vehicle
+from accounts.models import FavoriteLot, Notification, PasswordResetOTP, User, Vehicle
+from accounts.services import log_audit, send_sms_notification, validate_strong_password
 from lots.models import ParkingLot
 
 
@@ -36,6 +43,9 @@ def api_register(request):
     email = request.data.get('email', '').strip()
     if not username or not password:
         return Response({'detail': 'Vui lòng nhập tên đăng nhập và mật khẩu.'}, status=400)
+    pw_err = validate_strong_password(password)
+    if pw_err:
+        return Response({'detail': pw_err}, status=400)
     if User.objects.filter(username=username).exists():
         return Response({'detail': 'Tên đăng nhập đã tồn tại.'}, status=400)
     user = User.objects.create_user(
@@ -178,3 +188,96 @@ def api_notifications(request):
         }
         for n in qs
     ])
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def api_forgot_password(request):
+    """Gửi mã OTP 6 số qua Email/SMS để đặt lại mật khẩu."""
+    identifier = request.data.get('identifier', '').strip()
+    if not identifier:
+        return Response({'detail': 'Vui lòng nhập tên đăng nhập, email hoặc số điện thoại.'}, status=400)
+
+    user = User.objects.filter(
+        Q(username__iexact=identifier) | Q(email__iexact=identifier) | Q(phone=identifier)
+    ).first()
+    if not user:
+        return Response({'detail': 'Không tìm thấy tài khoản phù hợp.'}, status=404)
+
+    PasswordResetOTP.objects.filter(user=user, is_used=False).update(is_used=True)
+    code = f"{random.randint(100000, 999999)}"
+    PasswordResetOTP.objects.create(
+        user=user,
+        code=code,
+        expires_at=timezone.now() + timedelta(minutes=10),
+    )
+
+    msg = f"Mã xác nhận đặt lại mật khẩu Smart Parking của bạn là: {code} (hiệu lực 10 phút)."
+    if user.email:
+        send_mail(
+            subject='[Smart Parking] Mã xác nhận đặt lại mật khẩu',
+            message=msg,
+            from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@smartparking.vn'),
+            recipient_list=[user.email],
+            fail_silently=True,
+        )
+    if user.phone:
+        send_sms_notification(user.phone, msg)
+
+    payload = {'detail': f'Đã gửi mã xác nhận 6 số đến tài khoản {user.username}.'}
+    # Khi chạy local chưa cấu hình SMTP thật, trả về mã test để người dùng kiểm tra
+    if settings.DEBUG and not getattr(settings, 'EMAIL_HOST', ''):
+        payload['demo_code'] = code
+    return Response(payload)
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def api_reset_password(request):
+    """Xác nhận mã OTP 6 số và đặt mật khẩu mới."""
+    identifier = (request.data.get('identifier') or '').strip()
+    code = (request.data.get('code') or '').strip()
+    new_password = request.data.get('new_password') or ''
+
+    if not identifier or not code:
+        return Response({'detail': 'Vui lòng nhập đủ thông tin tài khoản và mã xác nhận.'}, status=400)
+    pw_err = validate_strong_password(new_password)
+    if pw_err:
+        return Response({'detail': pw_err}, status=400)
+
+    user = User.objects.filter(
+        Q(username__iexact=identifier) | Q(email__iexact=identifier) | Q(phone=identifier)
+    ).first()
+    if not user:
+        return Response({'detail': 'Không tìm thấy tài khoản phù hợp.'}, status=404)
+
+    otp = PasswordResetOTP.objects.filter(
+        user=user, code=code, is_used=False, expires_at__gte=timezone.now()
+    ).first()
+    if not otp:
+        return Response({'detail': 'Mã xác nhận không đúng hoặc đã hết hạn.'}, status=400)
+
+    user.set_password(new_password)
+    user.save(update_fields=['password'])
+    otp.is_used = True
+    otp.save(update_fields=['is_used'])
+    log_audit(user, 'PASSWORD_RESET', 'User', user.id, 'Đặt lại mật khẩu qua mã OTP')
+    return Response({'detail': 'Đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới.'})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def api_change_password(request):
+    """Đổi mật khẩu trực tiếp từ trang Cài đặt & Bảo mật."""
+    old_pw = request.data.get('old_password') or ''
+    new_pw = request.data.get('new_password') or ''
+    if not request.user.check_password(old_pw):
+        return Response({'detail': 'Mật khẩu hiện tại không đúng.'}, status=400)
+    pw_err = validate_strong_password(new_pw)
+    if pw_err:
+        return Response({'detail': pw_err}, status=400)
+    request.user.set_password(new_pw)
+    request.user.save(update_fields=['password'])
+    login(request, request.user)
+    log_audit(request.user, 'CHANGE_PASSWORD', 'User', request.user.id, 'Người dùng tự đổi mật khẩu')
+    return Response({'detail': 'Đổi mật khẩu thành công!'})

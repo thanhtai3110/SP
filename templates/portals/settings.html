@@ -1,0 +1,162 @@
+{% extends 'base.html' %}
+{% block title %}Cài đặt & Bảo mật — Smart Parking{% endblock %}
+{% block content %}
+<div class="max-w-4xl mx-auto space-y-5">
+  <div>
+    <h1 class="text-2xl font-extrabold text-slate-900">⚙️ Cài đặt & Bảo mật tài khoản</h1>
+    <p class="text-xs text-slate-500 mt-1">Quản lý thông tin cá nhân, mật khẩu, thông báo và giao diện theo thiết bị</p>
+  </div>
+
+  <!-- 1. Giao diện theo thiết bị -->
+  <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-3">
+    <h2 class="font-bold text-base text-slate-900">🎨 Chủ đề giao diện</h2>
+    <p class="text-xs text-slate-500">Mặc định tự động đổi màu Sáng/Tối theo cài đặt của điện thoại hoặc máy tính.</p>
+    <div class="grid grid-cols-3 gap-2.5 text-xs">
+      <button onclick="setThemeMode('system')" id="th-btn-system" class="py-2.5 px-3 rounded-xl border font-bold transition">💻 Theo thiết bị</button>
+      <button onclick="setThemeMode('light')" id="th-btn-light" class="py-2.5 px-3 rounded-xl border font-bold transition">☀️ Giao diện Sáng</button>
+      <button onclick="setThemeMode('dark')" id="th-btn-dark" class="py-2.5 px-3 rounded-xl border font-bold transition">🌙 Giao diện Tối</button>
+    </div>
+  </div>
+
+  <div class="grid md:grid-cols-2 gap-5">
+    <!-- 2. Thông tin tài khoản -->
+    <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-3.5">
+      <h2 class="font-bold text-base text-slate-900">👤 Thông tin tài khoản</h2>
+      <div class="space-y-2.5 text-sm">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Tên đăng nhập & Vai trò</label>
+          <input id="st-username" type="text" disabled class="w-full px-3.5 py-2 border rounded-xl opacity-75" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Họ và tên</label>
+          <input id="st-fullname" type="text" class="w-full px-3.5 py-2 border rounded-xl" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Email</label>
+          <input id="st-email" type="email" class="w-full px-3.5 py-2 border rounded-xl" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Số điện thoại</label>
+          <input id="st-phone" type="tel" class="w-full px-3.5 py-2 border rounded-xl" />
+        </div>
+        <div class="pt-1 space-y-1.5 text-xs">
+          <label class="flex items-center gap-2"><input id="st-notify-app" type="checkbox" /> Nhận thông báo trong ứng dụng</label>
+          <label class="flex items-center gap-2"><input id="st-notify-email" type="checkbox" /> Nhận thông báo qua Email</label>
+        </div>
+        <button onclick="saveProfileSettings()" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-sm">Lưu thông tin</button>
+      </div>
+    </div>
+
+    <!-- 3. Bảo mật & Đổi mật khẩu -->
+    <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-3.5">
+      <h2 class="font-bold text-base text-slate-900">🔒 Bảo mật & Đổi mật khẩu</h2>
+      <div class="space-y-2.5 text-sm">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Mật khẩu hiện tại</label>
+          <div class="relative">
+            <input id="st-old-pw" type="password" class="w-full px-3.5 py-2 pr-16 border rounded-xl" placeholder="••••••••" />
+            <button type="button" onclick="toggleSetPw('st-old-pw', this)" class="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 rounded bg-slate-200 text-[11px] font-bold">Hiện</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Mật khẩu mới (≥ 8 ký tự, A-Z, a-z, 0-9, ký tự đặc biệt)</label>
+          <div class="relative">
+            <input id="st-new-pw" type="password" minlength="8" class="w-full px-3.5 py-2 pr-16 border rounded-xl" placeholder="VD: Parkly@2026" />
+            <button type="button" onclick="toggleSetPw('st-new-pw', this)" class="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 rounded bg-slate-200 text-[11px] font-bold">Hiện</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Xác nhận mật khẩu mới</label>
+          <input id="st-confirm-pw" type="password" class="w-full px-3.5 py-2 border rounded-xl" placeholder="••••••••" />
+        </div>
+        <button onclick="changePasswordSubmit()" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-sm">Cập nhật mật khẩu</button>
+      </div>
+
+      <div class="pt-3 border-t border-slate-200 text-xs text-slate-500 space-y-1">
+        <div>• Trạng thái bảo mật: <strong class="text-emerald-600">Đã bảo vệ (CSRF + RBAC)</strong></div>
+        <div>• Đăng nhập gần nhất: <strong>{{ request.user.last_login|date:"H:i d/m/Y"|default:"Phiên hiện tại" }}</strong></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function toggleSetPw(id, btn) {
+  const el = document.getElementById(id);
+  const show = el.type === 'password';
+  el.type = show ? 'text' : 'password';
+  btn.textContent = show ? 'Ẩn' : 'Hiện';
+}
+
+function highlightThemeBtn() {
+  const cur = localStorage.getItem('sp_theme') || 'system';
+  for (const m of ['system', 'light', 'dark']) {
+    const b = document.getElementById(`th-btn-${m}`);
+    if (b) {
+      b.className = m === cur
+        ? 'py-2.5 px-3 rounded-xl border-2 border-blue-500 bg-blue-600 text-white font-bold transition'
+        : 'py-2.5 px-3 rounded-xl border border-slate-200 font-semibold transition';
+    }
+  }
+}
+
+function setThemeMode(mode) {
+  localStorage.setItem('sp_theme', mode);
+  if (typeof applyDeviceTheme === 'function') applyDeviceTheme();
+  highlightThemeBtn();
+  showToast('Đã cập nhật chủ đề giao diện!');
+}
+
+async function loadSettings() {
+  highlightThemeBtn();
+  try {
+    const me = await apiFetch('/api/auth/me/');
+    document.getElementById('st-username').value = `${me.username} (${me.role_display})`;
+    document.getElementById('st-fullname').value = me.full_name || '';
+    document.getElementById('st-email').value = me.email || '';
+    document.getElementById('st-phone').value = me.phone || '';
+    document.getElementById('st-notify-app').checked = !!me.notify_in_app;
+    document.getElementById('st-notify-email').checked = !!me.notify_email;
+  } catch (err) { showToast(err.message, true); }
+}
+
+async function saveProfileSettings() {
+  try {
+    await apiFetch('/api/auth/me/', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        full_name: document.getElementById('st-fullname').value,
+        email: document.getElementById('st-email').value,
+        phone: document.getElementById('st-phone').value,
+        notify_in_app: document.getElementById('st-notify-app').checked,
+        notify_email: document.getElementById('st-notify-email').checked,
+      }),
+    });
+    showToast('Đã lưu thông tin tài khoản thành công!');
+  } catch (err) { showToast(err.message, true); }
+}
+
+async function changePasswordSubmit() {
+  const old_password = document.getElementById('st-old-pw').value;
+  const new_password = document.getElementById('st-new-pw').value;
+  const conf = document.getElementById('st-confirm-pw').value;
+  const pwErr = validateStrongPassword(new_password);
+  if (pwErr) return showToast(pwErr, true);
+  if (new_password !== conf) return showToast('Xác nhận mật khẩu mới không khớp.', true);
+  try {
+    const res = await apiFetch('/api/auth/change-password/', {
+      method: 'POST',
+      body: JSON.stringify({ old_password, new_password }),
+    });
+    document.getElementById('st-old-pw').value = '';
+    document.getElementById('st-new-pw').value = '';
+    document.getElementById('st-confirm-pw').value = '';
+    showToast(res.detail || 'Đổi mật khẩu thành công!');
+  } catch (err) { showToast(err.message, true); }
+}
+
+loadSettings();
+</script>
+{% endblock %}

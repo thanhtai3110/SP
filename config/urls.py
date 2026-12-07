@@ -19,6 +19,7 @@ urlpatterns = [
     path('', portal_views.home_page, name='home_page'),
     path('driver/', portal_views.driver_portal, name='driver_portal'),
     path('login/', portal_views.login_page, name='login_page'),
+    path('settings/', portal_views.settings_page, name='settings_page'),
     path('gate/', portal_views.gate_portal, name='gate_portal'),
     path('partner/', portal_views.partner_portal, name='partner_portal'),
     path('enterprise/', portal_views.enterprise_portal, name='enterprise_portal'),
@@ -28,6 +29,9 @@ urlpatterns = [
     path('api/auth/login/', acc_views.api_login),
     path('api/auth/register/', acc_views.api_register),
     path('api/auth/logout/', acc_views.api_logout),
+    path('api/auth/forgot-password/', acc_views.api_forgot_password),
+    path('api/auth/reset-password/', acc_views.api_reset_password),
+    path('api/auth/change-password/', acc_views.api_change_password),
     path('api/auth/me/', acc_views.api_me),
     path('api/vehicles/', acc_views.api_vehicles),
     path('api/vehicles/<int:pk>/', acc_views.api_vehicle_detail),
@@ -74,6 +78,7 @@ urlpatterns = [
 
     # Payments & Reconciliation (Demo + Production VNPay/MoMo/VietQR)
     path('api/payments/checkout/', pay_views.api_payment_checkout),
+    path('api/payments/vnpay/return/', pay_views.api_vnpay_return),
     path('api/payments/vnpay/ipn/', pay_views.api_vnpay_ipn),
     path('api/payments/momo/ipn/', pay_views.api_momo_ipn),
     path('api/payments/demo-webhook/', pay_views.api_demo_payment_webhook),

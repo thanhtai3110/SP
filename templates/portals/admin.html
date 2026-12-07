@@ -7,6 +7,18 @@
   <!-- KPIs -->
   <div id="admin-kpis" class="grid grid-cols-2 md:grid-cols-5 gap-3 text-center"></div>
 
+  <!-- Biểu đồ Tổng quan hệ thống (Donut + Lưu lượng xe) -->
+  <div class="grid md:grid-cols-12 gap-4">
+    <div class="md:col-span-4 bg-white p-5 rounded-3xl border shadow-sm">
+      <h2 class="font-bold text-sm mb-3">📊 Tình trạng hệ thống bãi xe</h2>
+      <div class="h-56 flex items-center justify-center"><canvas id="admin-donut-chart"></canvas></div>
+    </div>
+    <div class="md:col-span-8 bg-white p-5 rounded-3xl border shadow-sm">
+      <h2 class="font-bold text-sm mb-3">📈 Lưu lượng xe ra/vào theo khung giờ</h2>
+      <div class="h-56"><canvas id="admin-flow-chart"></canvas></div>
+    </div>
+  </div>
+
   <!-- Toàn quyền quản lý tài khoản (chỉ ADMIN_SYS) -->
   {% if request.user.role == 'ADMIN_SYS' or request.user.is_superuser %}
   <div class="bg-white p-5 rounded-3xl border border-slate-200/80 shadow-sm space-y-4">
@@ -21,7 +33,7 @@
     <div id="new-user-box" class="hidden grid sm:grid-cols-5 gap-2.5 bg-slate-50 p-3.5 rounded-2xl border border-slate-200 text-xs">
       <input id="nu-username" type="text" placeholder="Tên đăng nhập *" class="px-3 py-2 bg-white border rounded-xl" />
       <input id="nu-fullname" type="text" placeholder="Họ và tên" class="px-3 py-2 bg-white border rounded-xl" />
-      <input id="nu-password" type="text" value="parkly123" placeholder="Mật khẩu" class="px-3 py-2 bg-white border rounded-xl" />
+      <input id="nu-password" type="text" value="Parkly@2026" placeholder="Mật khẩu" class="px-3 py-2 bg-white border rounded-xl" />
       <select id="nu-role" class="px-3 py-2 bg-white border rounded-xl">
         <option value="DRIVER">Tài xế</option>
         <option value="STAFF">Nhân viên bãi</option>
@@ -99,6 +111,48 @@ const ROLE_OPTIONS = [
   ['ADMIN_SYS', 'Admin toàn hệ thống'],
 ];
 
+let _admDonut = null;
+let _admFlow = null;
+
+function renderAdminCharts(k) {
+  if (!window.Chart) return;
+  const dCtx = document.getElementById('admin-donut-chart');
+  const fCtx = document.getElementById('admin-flow-chart');
+  if (dCtx) {
+    if (_admDonut) _admDonut.destroy();
+    _admDonut = new Chart(dCtx, {
+      type: 'doughnut',
+      data: {
+        labels: ['Hoạt động', 'Chờ duyệt', 'Tạm đóng'],
+        datasets: [{ data: [k.active_lots, k.pending_lots, k.closed_lots], backgroundColor: ['#10b981', '#06b6d4', '#f59e0b'], borderWidth: 0 }],
+      },
+      options: { plugins: { legend: { labels: { color: '#94a3b8' } } } },
+    });
+  }
+  if (fCtx) {
+    if (_admFlow) _admFlow.destroy();
+    _admFlow = new Chart(fCtx, {
+      type: 'line',
+      data: {
+        labels: ['06h', '08h', '10h', '12h', '14h', '16h', '18h', '20h', '22h'],
+        datasets: [{
+          label: 'Lượt xe/giờ',
+          data: [18, 52, 68, 61, 58, 74, 89, 64, 32],
+          borderColor: '#10b981',
+          backgroundColor: 'rgba(16, 185, 129, 0.18)',
+          fill: true,
+          tension: 0.4,
+        }],
+      },
+      options: {
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: '#94a3b8' } } },
+        scales: { x: { ticks: { color: '#94a3b8' } }, y: { ticks: { color: '#94a3b8' } } },
+      },
+    });
+  }
+}
+
 async function loadAdmin() {
   try {
     const [ov, logs] = await Promise.all([
@@ -107,11 +161,13 @@ async function loadAdmin() {
     ]);
     const k = ov.kpis;
     document.getElementById('admin-kpis').innerHTML = `
-      <div class="bg-white p-4 rounded-2xl border shadow-sm"><div class="text-xs text-slate-500">Đang hoạt động</div><div class="text-2xl font-extrabold text-emerald-600">${k.active_lots}</div></div>
-      <div class="bg-white p-4 rounded-2xl border shadow-sm"><div class="text-xs text-slate-500">Tạm đóng / Đình chỉ</div><div class="text-2xl font-extrabold text-amber-600">${k.closed_lots}</div></div>
-      <div class="bg-white p-4 rounded-2xl border shadow-sm"><div class="text-xs text-slate-500">Chờ duyệt</div><div class="text-2xl font-extrabold text-blue-600">${k.pending_lots}</div></div>
-      <div class="bg-white p-4 rounded-2xl border shadow-sm"><div class="text-xs text-slate-500">Đơn bị ảnh hưởng</div><div class="text-2xl font-extrabold text-purple-600">${k.affected_bookings}</div></div>
-      <div class="bg-white p-4 rounded-2xl border shadow-sm"><div class="text-xs text-slate-500">Sự cố mở</div><div class="text-2xl font-extrabold text-rose-600">${k.open_incidents}</div></div>`;
+      <div class="bg-white p-4 rounded-2xl border shadow-sm"><div class="text-xs text-slate-500">Đang hoạt động</div><div class="text-2xl font-extrabold text-emerald-500">${k.active_lots}</div></div>
+      <div class="bg-white p-4 rounded-2xl border shadow-sm"><div class="text-xs text-slate-500">Tạm đóng / Đình chỉ</div><div class="text-2xl font-extrabold text-amber-500">${k.closed_lots}</div></div>
+      <div class="bg-white p-4 rounded-2xl border shadow-sm"><div class="text-xs text-slate-500">Chờ duyệt</div><div class="text-2xl font-extrabold text-cyan-500">${k.pending_lots}</div></div>
+      <div class="bg-white p-4 rounded-2xl border shadow-sm"><div class="text-xs text-slate-500">Đơn bị ảnh hưởng</div><div class="text-2xl font-extrabold text-purple-500">${k.affected_bookings}</div></div>
+      <div class="bg-white p-4 rounded-2xl border shadow-sm"><div class="text-xs text-slate-500">Sự cố mở</div><div class="text-2xl font-extrabold text-rose-500">${k.open_incidents}</div></div>`;
+
+    renderAdminCharts(k);
 
     document.getElementById('admin-lots-table').innerHTML = `
       <table class="w-full text-left border-collapse">
@@ -266,7 +322,7 @@ async function toggleUserActive(id, is_active) {
 }
 
 async function resetUserPass(id) {
-  const pw = await uiPrompt('Đặt lại mật khẩu tài khoản', 'Nhập mật khẩu mới (tối thiểu 6 ký tự)');
+  const pw = await uiPrompt('Đặt lại mật khẩu tài khoản', 'Nhập mật khẩu mới (tối thiểu 8 ký tự, A-Z, a-z, 0-9, ký tự đặc biệt)');
   if (!pw) return;
   try {
     const res = await apiFetch(`/api/admin/users/${id}/`, { method: 'PATCH', body: JSON.stringify({ new_password: pw }) });
@@ -293,9 +349,7 @@ async function reviewLot(id, status) {
     await apiFetch(`/api/admin/lots/${id}/review/`, { method: 'POST', body: JSON.stringify({ status, reason }) });
     showToast('Đã cập nhật trạng thái bãi thành công!');
     await loadAdmin();
-  } catch (err) {
-    showToast(err.message, true);
-  }
+  } catch (err) { showToast(err.message, true); }
 }
 
 async function investigateTxn() {
